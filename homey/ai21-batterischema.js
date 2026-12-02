@@ -12,8 +12,9 @@
 
 // === KONFIG (husspecifikt) ===
 const BATTERY = '';          // tomt = typ battery utan charging_target_level
-const CAP_KWH = 11.5;        // användbar energi (13,3 kWh × ca 0,87 mellan min- och maxnivå)
-const P_CH = 3000;           // max laddeffekt W (säkringen när bilen också laddar på natten)
+const CAP_KWH = 10.6;        // användbar energi: 13,3 kWh × (90 − 10 %) – Homevolts Max SoC 90 % (över det: EMS_WARNING_OVER_SOC_MAX_WARNING, 2026-12-02)
+const P_CH = 2500;           // max laddeffekt W. Huvudsäkring 3×20 A; bilen laddar ofta samma timmar – natten 2/12 låg faserna på max 19,9 A
+                             // (5-min-snitt) medan bil + batteri laddade, något lastbalanserar redan under 20 A (Easee/Homevolt, overifierat vilket)
 const P_DIS = 6000;          // max urladdning W
 const ETA = 0.9;             // verkningsgrad tur och retur
 const WEAR = 5;              // öre/kWh i slitage – kräv minst så här mycket vinst
