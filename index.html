@@ -7,7 +7,7 @@
 <meta name="description" content="Belysning, temperatur, energi och städning från Homey Pro.">
 <meta name="theme-color" content="#F2F5F8" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#080F16" media="(prefers-color-scheme: dark)">
-<meta name="app-version" content="2026-11-30.1">
+<meta name="app-version" content="2026-12-02.1">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -454,6 +454,14 @@ body.noscroll{overflow:hidden}
 .bh-leg .k-out::before{background:var(--orange)}
 .bh-leg .k-still::before{background:var(--muted);opacity:.7;height:5px;vertical-align:2px}
 .bh-kv{padding:14px 16px;font-size:14px;background:var(--card);border-radius:16px;margin-top:10px}
+.lk-h{margin:22px 0 2px;font-size:16px;font-weight:700}
+.lk-s{font-size:12px;color:var(--muted);margin-bottom:6px}
+.bhc .lkd{fill:var(--batt);opacity:.8}
+.bhc .lkd.old{opacity:.3}
+.bhc .lkm{fill:none;stroke:var(--text);stroke-width:1.8;stroke-linejoin:round;opacity:.75}
+.bh-leg .k-old::before{background:var(--batt);opacity:.3;border-radius:50%}
+.bh-leg .k-now::before{background:var(--batt);border-radius:50%}
+.bh-leg .k-med::before{background:var(--text);opacity:.75;height:2px;vertical-align:3px}
 .bh .ax{font-size:10px;fill:var(--muted);font-family:var(--f-body)}
 .bh-sum{font-size:13px;color:var(--muted);margin-top:6px;line-height:1.4}
 .evhero{padding:16px 16px 4px;display:flex;flex-direction:column;gap:14px}
@@ -1055,8 +1063,8 @@ div.house.night img.fl.on{opacity:.9}
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
 
-<script src="config.js?v=2026-11-30.1"></script>
-<script src="homey.js?v=2026-11-30.1"></script>
+<script src="config.js?v=2026-12-02.1"></script>
+<script src="homey.js?v=2026-12-02.1"></script>
 <script>
 (() => {
   const S = 'Homey';
@@ -1965,6 +1973,43 @@ div.house.night img.fl.on{opacity:.9}
     const rows = [['Lägst', f1.format(lo[1]) + ' % kl ' + tm(lo[0])], ['Högst', f1.format(hi[1]) + ' % kl ' + tm(hi[0])]];
     if (pp.length) rows.push(['Laddat', f1.format(kwh(1)) + ' kWh'], ['Urladdat', f1.format(kwh(-1)) + ' kWh']);
     rows.push(['Längst stilla', lr ? dur(lr[1] - lr[0]) + ' (' + tm(lr[0]) + '–' + tm(lr[1]) + ')' : '–']);
+    const g = mk('div', 'kv num bh-kv'); rows.forEach(([k, val]) => g.append(mk('span', 'k', k), mk('span', 'v', val)));
+    box.append(g);
+    renderChargeCurve(box, days, iv);
+  }
+  // Laddkurva (2026-12-02.1): laddeffekt mot laddnivå ur alla dygn i AI Batterihistorik – visar var batteriet börjar ta emot mindre (nära fullt),
+  // underlag för att räkna laddtider. Hopp i laddnivån > 3 %-enheter på 5 min (omkalibrering i batteriet) räknas inte.
+  function renderChargeCurve(box, days, iv) {
+    const ok = (y) => y !== null && y !== undefined && Number.isFinite(Number(y));
+    const P = [];
+    days.forEach((D, di) => { const v = D.v || [], p = D.p || []; for (let i = 0; i < v.length; i++) { if (!ok(v[i]) || !ok(p[i]) || p[i] < 100) continue; if (i && ok(v[i - 1]) && Math.abs(v[i] - v[i - 1]) > 3) continue; P.push({ s: Number(v[i]), w: Number(p[i]), old: di > 0 }); } });
+    if (P.length < 4) return;
+    box.append(mk('div', 'lk-h', 'Laddkurva'), mk('div', 'lk-s', 'Laddeffekt mot laddnivå, var 5:e minut idag och igår. Effekten beror också på vad schemat beställde.'));
+    const NS = 'http://www.w3.org/2000/svg', el = (t, a, par) => { const e = document.createElementNS(NS, t); for (const k in a) e.setAttribute(k, a[k]); if (par) par.append(e); return e; };
+    const Wd = 340, L = 40, R = 8, T = 8, Hc = 150, Ht = T + Hc + 20, cw = Wd - L - R;
+    const mx = Math.max(...P.map((q) => q.w)), lim = Math.max(1, Math.ceil(mx / 1000));
+    const X = (s) => L + (Math.min(100, Math.max(0, s)) / 100) * cw, Y = (w) => T + Hc - (w / (lim * 1000)) * Hc;
+    const svg = el('svg', { viewBox: '0 0 ' + Wd + ' ' + Ht, class: 'bhc', role: 'img', 'aria-label': 'Batteriets laddeffekt mot laddnivå' });
+    for (let k = 0; k <= lim; k++) { el('line', { x1: L, x2: Wd - R, y1: Y(k * 1000), y2: Y(k * 1000), class: 'gl' }, svg); el('text', { x: L - 5, y: Y(k * 1000) + 3.5, 'text-anchor': 'end', class: 'ax' }, svg).textContent = k + ' kW'; }
+    [0, 25, 50, 75, 100].forEach((s) => { el('text', { x: X(s), y: Ht - 4, 'text-anchor': s === 0 ? 'start' : s === 100 ? 'end' : 'middle', class: 'ax' }, svg).textContent = s + ' %'; });
+    P.filter((q) => q.old).concat(P.filter((q) => !q.old)).forEach((q) => el('circle', { cx: X(q.s).toFixed(1), cy: Y(q.w).toFixed(1), r: 2.6, class: 'lkd' + (q.old ? ' old' : '') }, svg));
+    // median per 5 %-fack
+    const med = (a) => { const b = a.slice().sort((x, y) => x - y); return b[Math.floor(b.length / 2)]; };
+    const bins = []; for (let b = 0; b < 20; b++) { const w = P.filter((q) => q.s >= b * 5 && q.s < b * 5 + 5 || (b === 19 && q.s === 100)).map((q) => q.w); if (w.length >= 2) bins.push([b * 5 + 2.5, med(w)]); }
+    if (bins.length >= 2) el('path', { d: bins.map(([s, w], k) => (k ? 'L' : 'M') + X(s).toFixed(1) + ' ' + Y(w).toFixed(1)).join(' '), class: 'lkm' }, svg);
+    const wrap = mk('div', 'bh'); wrap.append(svg); box.append(wrap);
+    const leg = mk('div', 'bh-leg'); leg.append(mk('span', 'k-now', 'Idag')); if (P.some((q) => q.old)) leg.append(mk('span', 'k-old', 'Igår')); if (bins.length >= 2) leg.append(mk('span', 'k-med', 'Typiskt (median)'));
+    box.append(leg);
+    // Full effekt upp till: högsta fack där medianen är minst 85 % av den högsta medianen
+    const rows = [];
+    if (bins.length >= 2) {
+      const top = Math.max(...bins.map((b) => b[1])); let knee = null;
+      for (const [s, w] of bins) { if (w >= 0.85 * top) knee = s + 2.5; }   // högsta fack med nära full effekt (tillfälliga dippar längre ned, t.ex. när bilen laddar, struntar vi i)
+      const kWf = (w) => f1.format(w / 1000) + ' kW';
+      rows.push(['Full effekt', kWf(top) + ' upp till ca ' + Math.round(knee) + ' %']);
+      const hi = bins.filter((b) => b[0] >= 85); if (hi.length) rows.push(['Över 85 %', 'ca ' + kWf(med(hi.map((b) => b[1])))]);
+    }
+    rows.push(['Mätpunkter', P.length + ' st']);
     const g = mk('div', 'kv num bh-kv'); rows.forEach(([k, val]) => g.append(mk('span', 'k', k), mk('span', 'v', val)));
     box.append(g);
   }
