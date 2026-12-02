@@ -97,10 +97,14 @@ if (!id) { const b = Object.values(await Homey.devices.getDevices()).find((d) =>
 const dmy = tm.d.split('-').reverse().join('-');
 const card = (c, a) => Homey.flow.runFlowCardAction({ id: 'homey:device:' + id + ':' + c, args: a });
 if (!DRY) {
+  // 2026-12-02: körningen 14:20 gav laddningsblock med tomma parametrar ({}) i Homevolt, medan samma kort via
+  // Homeys API och ett test från HomeyScript (18:53) gav {"setpoint":X}. Orsaken okänd – därför heltal och en
+  // paus mellan korten så att Homevolt-appen hinner spara varje block innan nästa kommer.
   for (const b of blocks) {
-    const a = { start_date: dmy, start_time: hh(b.f), end_date: dmy, end_time: b.t === 24 ? '23:59' : hh(b.t) };
-    if (b.m === 'egen') await card('plan_grid_setpoint', { power: 0, ...a });
-    else await card('charge_battery', { power: b.w, ...a });
+    const a = { power: Math.round(Number(b.w) || 0), start_date: dmy, start_time: hh(b.f), end_date: dmy, end_time: b.t === 24 ? '23:59' : hh(b.t) };
+    if (b.m === 'egen') await card('plan_grid_setpoint', { ...a, power: 0 });
+    else await card('charge_battery', a);
+    try { await wait(2000); } catch (e) {}
   }
 }
 const out = { u: Date.now(), d: tm.d, dry: DRY, blocks: blocks.map((b) => ({ f: hh(b.f), t: b.t === 24 ? '24:00' : hh(b.t), m: b.m, w: b.w })), kwh, spar, load, imp: price.map(Math.round) };
