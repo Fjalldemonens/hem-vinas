@@ -8,7 +8,10 @@
 // Lägger in blocken i Homevolt med Homeys kort: laddning W (Charge Setpoint), 0 W = vila,
 // nätbörvärde 0 = egenförbrukning. Skriver AI Batteriplan:
 //   {"u":ms,"d":"2026-12-03","dry":false,"blocks":[{"f":"00:00","t":"06:00","m":"ladda","w":2100}],
-//    "kwh":12.6,"spar":9.4,"load":[24 W],"imp":[24 öre]}   spar = beräknad besparing kr
+//    "kwh":12.6,"spar":9.4,"load":[24 W],"imp":[24 öre],"e0":4.2}   spar = beräknad besparing kr
+// Sedan 2026-12-03 räknas energin som finns kvar i batteriet vid midnatt med (e0, kWh): laddnivån när
+// planen görs minus dagens återstående plan (egen = husets förbrukning, ladda = + effekt) och tomgångsförlust.
+// Den energin används först i morgondagens dyraste timmar, och laddningen planeras bara för resten.
 
 // === KONFIG (husspecifikt) ===
 const BATTERY = '';          // tomt = typ battery utan charging_target_level
@@ -22,6 +25,9 @@ const DEF_LOAD = 1600;       // W om historik saknas
 const HIST_DAYS = 21;
 const TZ = 'Europe/Stockholm';
 const FROM_HOUR = 13;        // tidigast då planen görs
+const FULL_KWH = 13.3;       // hela batteriets energi (efter modulbytet 2026-11-25)
+const SOC_MIN = 10;          // % som inte används
+const IDLE_W = 30;           // tomgångsförlust W (laddnivån sjunker ca 0,23 %/h i vila, 2026-12-02)
 // === SLUT KONFIG ===
 
 const ARG = (typeof args !== 'undefined' && args && args[0]) ? String(args[0]) : '';
@@ -53,11 +59,45 @@ const avg = (days) => { const out = []; for (let h = 0; h < 24; h++) { const v =
 let load = avg(pick(true)); const all = avg(pick(false));
 load = load.map((v, h) => Math.round(v ?? all[h] ?? DEF_LOAD));
 
-// Greedy: dyraste timmen först, matcha mot billigaste tidigare timme med plats
+// Husbatteriet och energin kvar vid midnatt
+let id = BATTERY;
+const bdev = id ? await Homey.devices.getDevice({ id }) : Object.values(await Homey.devices.getDevices()).find((d) => (d.class === 'battery' || d.virtualClass === 'battery') && d.capabilitiesObj && d.capabilitiesObj.measure_battery && !d.capabilitiesObj.charging_target_level);
+if (!bdev) throw new Error('Inget husbatteri');
+id = bdev.id;
+const soc = Number(bdev.capabilitiesObj && bdev.capabilitiesObj.measure_battery && bdev.capabilitiesObj.measure_battery.value);
+let e0 = 0;
+if (Number.isFinite(soc)) {
+  e0 = Math.max(0, ((soc - SOC_MIN) / 100) * FULL_KWH);
+  const min = Number(new Intl.DateTimeFormat('sv-SE', { timeZone: TZ, minute: '2-digit' }).format(new Date()));
+  const today = old.d === now.d && Array.isArray(old.blocks) ? old : null;  // planen för idag (om den finns)
+  const modeAt = (h) => { if (!today) return { m: 'egen', w: 0 }; const b = today.blocks.find((x) => parseInt(x.f, 10) <= h && h < parseInt(x.t, 10)); return b || { m: 'vila', w: 0 }; };
+  for (let h = now.h; h < 24; h++) {
+    const part = h === now.h ? (60 - min) / 60 : 1;
+    const b = modeAt(h);
+    const ld = (today && today.load && Number.isFinite(today.load[h]) ? today.load[h] : load[h]) / 1000;
+    if (b.m === 'egen') e0 -= Math.min(ld, P_DIS / 1000) * part;
+    else if (b.m === 'ladda') e0 += ((Number(b.w) || 0) / 1000) * ETA * part;
+    e0 -= (IDLE_W / 1000) * part;
+    e0 = Math.min(CAP_KWH, Math.max(0, e0));
+  }
+  e0 = Math.round(e0 * 10) / 10;
+}
+
+// Greedy: först energin som redan finns (e0) i de dyraste timmarna, sedan dyraste timmen först
+// matchad mot billigaste tidigare timme med plats
 const STEP = 0.1;   // kWh
 const ch = new Array(24).fill(0), dis = new Array(24).fill(0);
-const lvl = () => { const s = []; let e = 0; for (let h = 0; h < 24; h++) { e += ch[h] * ETA - dis[h]; s[h] = e; } return s; }; // energi i batteriet efter timme h (start ≈ tomt)
+const lvl = () => { const s = []; let e = e0; for (let h = 0; h < 24; h++) { e += ch[h] * ETA - dis[h]; s[h] = e; } return s; }; // energi i batteriet efter timme h (start = e0)
 const byPrice = [...Array(24).keys()].sort((a, b) => price[b] - price[a]);
+const pMin = Math.min(...price);
+let free = e0;
+for (const d of byPrice) {
+  if (free < STEP / 2) break;
+  if (price[d] <= pMin + WEAR) break;   // inte värt mer än att ladda om billigt
+  const take = Math.min(Math.min(load[d], P_DIS) / 1000, free);
+  dis[d] += take; free -= take;
+}
+const dis0 = dis.slice();   // urladdning ur e0 – räknas inte in i besparingen (energin är redan köpt)
 for (const d of byPrice) {
   const need = Math.min(load[d], P_DIS) / 1000;
   while (dis[d] + STEP <= need + 1e-9) {
@@ -89,11 +129,9 @@ for (let h = 0; h < 24; h++) {
   if (b && b.m === x.m && b.w === x.w) b.t = h + 1; else blocks.push({ m: x.m, w: x.w, f: h, t: h + 1 });
 }
 const kwh = Math.round(ch.reduce((a, b) => a + b, 0) * 10) / 10;
-const spar = Math.round(dis.reduce((s, v, h) => s + v * price[h], 0) - ch.reduce((s, v, h) => s + v * price[h], 0)) / 100;
+const spar = Math.round(dis.reduce((s, v, h) => s + (v - dis0[h]) * price[h], 0) - ch.reduce((s, v, h) => s + v * price[h], 0)) / 100;
 
 // Skicka till batteriet
-let id = BATTERY;
-if (!id) { const b = Object.values(await Homey.devices.getDevices()).find((d) => (d.class === 'battery' || d.virtualClass === 'battery') && d.capabilitiesObj && d.capabilitiesObj.measure_battery && !d.capabilitiesObj.charging_target_level); if (!b) throw new Error('Inget husbatteri'); id = b.id; }
 const dmy = tm.d.split('-').reverse().join('-');
 const card = (c, a) => Homey.flow.runFlowCardAction({ id: 'homey:device:' + id + ':' + c, args: a });
 if (!DRY) {
@@ -107,8 +145,8 @@ if (!DRY) {
     try { await wait(2000); } catch (e) {}
   }
 }
-const out = { u: Date.now(), d: tm.d, dry: DRY, blocks: blocks.map((b) => ({ f: hh(b.f), t: b.t === 24 ? '24:00' : hh(b.t), m: b.m, w: b.w })), kwh, spar, load, imp: price.map(Math.round) };
+const out = { u: Date.now(), d: tm.d, dry: DRY, blocks: blocks.map((b) => ({ f: hh(b.f), t: b.t === 24 ? '24:00' : hh(b.t), m: b.m, w: b.w })), kwh, spar, load, imp: price.map(Math.round), e0 };
 await Homey.logic.updateVariable({ id: vPlan.id, variable: { value: JSON.stringify(out) } });
 const txt = out.blocks.map((b) => `${b.f}–${b.t} ${b.m}${b.m === 'ladda' ? ' ' + b.w + ' W' : ''}`).join(', ');
-console.log((DRY ? 'TEST ' : '') + tm.d + ': ' + txt + ` · laddar ${kwh} kWh · ca ${spar} kr`);
+console.log((DRY ? 'TEST ' : '') + tm.d + ': ' + txt + ` · kvar vid midnatt ca ${e0} kWh · laddar ${kwh} kWh · ca ${spar} kr`);
 return txt;
