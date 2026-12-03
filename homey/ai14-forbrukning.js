@@ -27,13 +27,30 @@ const slot = (ts, key) => {
   }
   return null;
 };
+// Köppris enligt prisformeln i Homey Energy (f i AI Elpriser), t.ex. ((spot + 0,0998) × 1,25) + 0,59
+const calc = (p) => { const e = String(P.f || '[[price]]').replace(/\[\[price\]\]/g, '(' + p + ')'); return /^[\d\s.+\-*/()]+$/.test(e) ? Function('return ' + e)() : p; };
 let price = slot(t, 'imp'), src = price == null ? '' : 'kvart';
-if (price == null) {
-  try { const e = await Homey.devices.getDevice({ id: 'd4736f20-c61d-42bf-bb8d-e9baf9043591' }); price = Number(e.capabilitiesObj.measure_price_total.value); src = 'tibber'; } catch (e) {}
+let spotNow = slot(t, 'exp');
+// Reserv om AI Elpriser saknar kvarten: hämta spotpriset direkt från Homey Energy (sedan 2026-12-03).
+// Förut användes Tibber-enhetens measure_price_total, men den har stått still sedan 13 nov.
+if (price == null || spotNow == null) {
+  try {
+    const ds = new Date(t).toLocaleDateString('sv-SE', { timeZone: 'Europe/Stockholm' });
+    const r = await Homey.energy.fetchDynamicElectricityPrices({ date: ds });
+    const q = ((r && r.pricesPerInterval) || []).filter((x) => Date.parse(x.periodStart) <= t).pop();
+    if (q && Number.isFinite(Number(q.value))) { spotNow = Number(q.value); if (price == null) { price = calc(spotNow); src = 'energy'; } }
+  } catch (e) { log('Pris saknas', e.message); }
 }
-// Såld el: spotpris (Tibber) + Ellevios produktionsersättning 3,20 öre/kWh (faktura okt 2026, ingen moms)
-const NAT_PROD = 0.032;
-const pSpotExp = slot(t, 'exp'), pExp = pSpotExp == null ? null : pSpotExp + NAT_PROD;
+// Såld el: spotpris (Tibber betalar spot utan moms, faktura nov 2026: 186,98 öre = spot) + Ellevios produktionsersättning
+// (ingen moms). Ellevio har två nivåer (faktura nov 2026): höglast 4,10 öre, låglast 3,20 öre.
+// Höglast antas vara nov–mars, vardagar 06–22 (Ellevios tidstariff) – overifierat mot avtalet, nov 2026 gav 84 kWh höglast / 24 kWh låglast.
+const NAT_PROD = 0.032, NAT_PROD_HOG = 0.041;
+const natProd = (ts) => {
+  const l = new Date(new Date(ts).toLocaleString('en-US', { timeZone: 'Europe/Stockholm' }));
+  const m = l.getMonth(), wd = l.getDay(), h = l.getHours();
+  return (m >= 10 || m <= 2) && wd >= 1 && wd <= 5 && h >= 6 && h < 22 ? NAT_PROD_HOG : NAT_PROD;
+};
+const pSpotExp = spotNow, pExp = pSpotExp == null ? null : pSpotExp + natProd(t);
 let S = {}; try { S = JSON.parse(global.get('elf') || '{}') || {}; } catch (e) {}
 // Engångsrättning 2026-11-27: vid bytet Matter → Wi-Fi räknades hela mätarställningen in i dagens disk (6,09 kWh) och tvätt (8,40 kWh).
 // Inget disk-/tvättpass kördes den dagen, så dagens värden nollas.
@@ -155,7 +172,6 @@ try {
   // Månaden hittills: avslutade dagar fylls första gången i från Homeys timhistorik × timmens snittpris (Homey Energy)
   const dayStart = (() => { const d = (P.days || []).find((x) => x.d === day); return d ? Date.parse(d.s) : t - ((loc.getHours() * 60 + loc.getMinutes()) * 60 + loc.getSeconds()) * 1000; })();
   // Hjälpfunktioner för historik: Homeys timvärden för Elmätaren × timmens snittpris (Homey Energy, er formel)
-  const calc = (p) => { const e = String(P.f || '[[price]]').replace(/\[\[price\]\]/g, '(' + p + ')'); return /^[\d\s.+\-*/()]+$/.test(e) ? Function('return ' + e)() : p; };
   const ymdL = (ts) => new Date(ts).toLocaleDateString('sv-SE', { timeZone: 'Europe/Stockholm' });
   const ent = async (cap, res) => { const r = await Homey.insights.getLogEntries({ id: 'homey:device:' + GRID + ':' + cap, resolution: res }); return (r && (r.values || r.entries)) || []; };
   const histMonth = async (li, le, match, end) => {
@@ -174,7 +190,7 @@ try {
       }
       return { k, kr };
     };
-    const ti = tot(li, calc), te = tot(le, (sp) => sp + NAT_PROD);
+    const ti = tot(li, calc), te = tot(le, (sp) => sp + NAT_PROD);   // historik: låglastnivån (skillnaden är under 1 kr/mån)
     return { ik: ti.k, ikr: ti.kr, ek: te.k, ekr: te.kr, est: 'ok ' + li.length + '/' + le.length + '/' + spot.length };
   };
   // Månaden hittills: avslutade dagar fylls första gången i från historiken, därefter läggs varje avslutad dag till
