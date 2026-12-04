@@ -8,7 +8,8 @@
 // Lägger in blocken i Homevolt med Homeys kort: laddning W (Charge Setpoint), 0 W = vila,
 // nätbörvärde 0 = egenförbrukning. Skriver AI Batteriplan:
 //   {"u":ms,"d":"2026-12-03","dry":false,"blocks":[{"f":"00:00","t":"06:00","m":"ladda","w":2100}],
-//    "kwh":12.6,"spar":9.4,"load":[24 W],"imp":[24 öre],"e0":4.2}   spar = beräknad besparing kr
+//    "kwh":12.6,"spar":9.4,"load":[24 W],"imp":[24 öre],"e0":4.2,"sun":[11,12]}   spar = beräknad besparing kr,
+//    sun = timmar som blev egen i stället för vila för att solen ska kunna ladda (sedan 2026-12-04)
 // Sedan 2026-12-03 räknas energin som finns kvar i batteriet vid midnatt med (e0, kWh): laddnivån när
 // planen görs minus dagens återstående plan (egen = husets förbrukning, ladda = + effekt) och tomgångsförlust.
 // Den energin används först i morgondagens dyraste timmar, och laddningen planeras bara för resten.
@@ -28,6 +29,8 @@ const FROM_HOUR = 13;        // tidigast då planen görs
 const FULL_KWH = 13.3;       // hela batteriets energi (efter modulbytet 2026-11-25)
 const SOC_MIN = 10;          // % som inte används
 const IDLE_W = 30;           // tomgångsförlust W (laddnivån sjunker ca 0,23 %/h i vila, 2026-12-02)
+const SUN_W = 150;           // timme räknas som soltimme om snittet av solcellernas effekt (AI Energilogg) är minst så här
+const SUN_KEEP = 0.75;       // vila → egen i soltimme om priset är minst 75 % av högsta priset i senare egen-timmar (2026-12-04)
 // === SLUT KONFIG ===
 
 const ARG = (typeof args !== 'undefined' && args && args[0]) ? String(args[0]) : '';
@@ -123,6 +126,17 @@ for (let h = 0; h < 24; h++) {
   else if (dis[h] > 0.05) hours.push({ m: 'egen', w: 0 });
   else hours.push({ m: 'vila', w: 0 });
 }
+// Soltimmar: vila stänger ute solladdning (Homevolt-kortet 0 W = vila). 2026-12-04 såldes 2 kW sol för ca 4 kr
+// medan batteriet vilade inför köp à 6,3 kr. Vila i en soltimme blir därför egenförbrukning (nätbörvärde 0: batteriet
+// tar överskottet och täcker underskottet), om priset då inte är mycket lägre än i de senare egen-timmarna –
+// annars kan en molnig timme tömma energi som behövs till kvällstoppen.
+const solAvg = []; for (let h = 0; h < 24; h++) { const v = pick(false).map((x) => x.sol && x.sol[h]).filter(Number.isFinite); solAvg[h] = v.length ? v.reduce((a, b) => a + b, 0) / v.length : 0; }
+const sunH = [];
+for (let h = 0; h < 24; h++) {
+  if (hours[h].m !== 'vila' || solAvg[h] < SUN_W) continue;
+  const later = hours.map((x, i) => (i > h && x.m === 'egen' ? price[i] : null)).filter((x) => x !== null);
+  if (!later.length || price[h] >= SUN_KEEP * Math.max(...later)) { hours[h] = { m: 'egen', w: 0 }; sunH.push(h); }
+}
 const blocks = [];
 for (let h = 0; h < 24; h++) {
   const x = hours[h], b = blocks[blocks.length - 1];
@@ -145,8 +159,8 @@ if (!DRY) {
     try { await wait(2000); } catch (e) {}
   }
 }
-const out = { u: Date.now(), d: tm.d, dry: DRY, blocks: blocks.map((b) => ({ f: hh(b.f), t: b.t === 24 ? '24:00' : hh(b.t), m: b.m, w: b.w })), kwh, spar, load, imp: price.map(Math.round), e0 };
+const out = { u: Date.now(), d: tm.d, dry: DRY, blocks: blocks.map((b) => ({ f: hh(b.f), t: b.t === 24 ? '24:00' : hh(b.t), m: b.m, w: b.w })), kwh, spar, load, imp: price.map(Math.round), e0, sun: sunH };
 await Homey.logic.updateVariable({ id: vPlan.id, variable: { value: JSON.stringify(out) } });
 const txt = out.blocks.map((b) => `${b.f}–${b.t} ${b.m}${b.m === 'ladda' ? ' ' + b.w + ' W' : ''}`).join(', ');
-console.log((DRY ? 'TEST ' : '') + tm.d + ': ' + txt + ` · kvar vid midnatt ca ${e0} kWh · laddar ${kwh} kWh · ca ${spar} kr`);
+console.log((DRY ? 'TEST ' : '') + tm.d + ': ' + txt + (sunH.length ? ` · soltimmar egen ${sunH.join(',')}` : '') + ` · kvar vid midnatt ca ${e0} kWh · laddar ${kwh} kWh · ca ${spar} kr`);
 return txt;
