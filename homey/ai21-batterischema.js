@@ -10,6 +10,8 @@
 //   {"u":ms,"d":"2026-12-03","dry":false,"blocks":[{"f":"00:00","t":"06:00","m":"ladda","w":2100}],
 //    "kwh":12.6,"spar":9.4,"load":[24 W],"imp":[24 öre],"e0":4.2,"sun":[11,12]}   spar = beräknad besparing kr,
 //    sun = timmar som blev egen i stället för vila för att solen ska kunna ladda (sedan 2026-12-04)
+//    e0src = 'ems' (bara inkopplade moduler, Homevolts lokala sida) eller 'homey' (reserv: Homeys snittladdning),
+//    mods = [{n:'BAT00',s:'Connected',soc:1,kwh:0.1}] modulläge när planen gjordes (sedan 2026-12-05)
 // Sedan 2026-12-03 räknas energin som finns kvar i batteriet vid midnatt med (e0, kWh): laddnivån när
 // planen görs minus dagens återstående plan (egen = husets förbrukning, ladda = + effekt) och tomgångsförlust.
 // Den energin används först i morgondagens dyraste timmar, och laddningen planeras bara för resten.
@@ -30,6 +32,7 @@ const FULL_KWH = 13.3;       // hela batteriets energi (efter modulbytet 2026-11
 const SOC_MIN = 10;          // % som inte används
 const IDLE_W = 30;           // tomgångsförlust W (laddnivån sjunker ca 0,23 %/h i vila, 2026-12-02)
 const SUN_W = 150;           // timme räknas som soltimme om snittet av solcellernas effekt (AI Energilogg) är minst så här
+const EMS_URL = 'http://192.168.1.168/ems.json';   // Homevolts lokala sida (modulläge per batterimodul), tomt = bara Homeys laddnivå
 const SUN_KEEP = 0.75;       // vila → egen i soltimme om priset är minst 75 % av högsta priset i senare egen-timmar (2026-12-04)
 // === SLUT KONFIG ===
 
@@ -68,9 +71,24 @@ const bdev = id ? await Homey.devices.getDevice({ id }) : Object.values(await Ho
 if (!bdev) throw new Error('Inget husbatteri');
 id = bdev.id;
 const soc = Number(bdev.capabilitiesObj && bdev.capabilitiesObj.measure_battery && bdev.capabilitiesObj.measure_battery.value);
+// Startenergi: bara moduler som är inkopplade (Connected) räknas, ur Homevolts ems.json (sedan 2026-12-05).
+// Homeys laddnivå är snittet av modulerna – 5/12 14:12 stod BAT00 på 1 % (Connected) och BAT01 på 52 % i Standby,
+// Homey visade ca 26 % men batteriet gav 0 W. energy_avail ≈ soc × modulens kapacitet; under SOC_MIN räknas inte.
+// En modul i Standby kopplas oftast in igen när laddningen når dess nivå – den energin räknas inte här (försiktigt:
+// planen laddar då hellre lite för mycket, och överskottet följer med till nästa dygn).
+let mods = null, e0src = 'homey';
+if (EMS_URL) {
+  try {
+    const r = await fetch(EMS_URL, { timeout: 8000 });
+    const j = await r.json();
+    const bms = (j && j.ems && j.ems[0] && j.ems[0].bms_data) || [];
+    if (bms.length) mods = bms.map((b, i) => { const so = Number(b.soc) / 100, wh = Number(b.energy_avail); const cap = so > 0.5 ? wh / (so / 100) : null; return { n: 'BAT' + String(i).padStart(2, '0'), s: String(b.state_str || ''), soc: Math.round(so), kwh: Math.round(wh / 100) / 10, use: cap ? Math.max(0, wh - (SOC_MIN / 100) * cap) / 1000 : 0 }; });
+  } catch (e) { log('ems.json: ' + e.message); }
+}
 let e0 = 0;
-if (Number.isFinite(soc)) {
-  e0 = Math.max(0, ((soc - SOC_MIN) / 100) * FULL_KWH);
+if (mods || Number.isFinite(soc)) {
+  if (mods) { e0 = mods.filter((m) => /connected/i.test(m.s)).reduce((a, m) => a + m.use, 0); e0src = 'ems'; }
+  else e0 = Math.max(0, ((soc - SOC_MIN) / 100) * FULL_KWH);
   const min = Number(new Intl.DateTimeFormat('sv-SE', { timeZone: TZ, minute: '2-digit' }).format(new Date()));
   const today = old.d === now.d && Array.isArray(old.blocks) ? old : null;  // planen för idag (om den finns)
   const modeAt = (h) => { if (!today) return { m: 'egen', w: 0 }; const b = today.blocks.find((x) => parseInt(x.f, 10) <= h && h < parseInt(x.t, 10)); return b || { m: 'vila', w: 0 }; };
@@ -159,8 +177,8 @@ if (!DRY) {
     try { await wait(2000); } catch (e) {}
   }
 }
-const out = { u: Date.now(), d: tm.d, dry: DRY, blocks: blocks.map((b) => ({ f: hh(b.f), t: b.t === 24 ? '24:00' : hh(b.t), m: b.m, w: b.w })), kwh, spar, load, imp: price.map(Math.round), e0, sun: sunH };
+const out = { u: Date.now(), d: tm.d, dry: DRY, blocks: blocks.map((b) => ({ f: hh(b.f), t: b.t === 24 ? '24:00' : hh(b.t), m: b.m, w: b.w })), kwh, spar, load, imp: price.map(Math.round), e0, e0src, mods: mods ? mods.map(({ n, s, soc, kwh }) => ({ n, s, soc, kwh })) : null, sun: sunH };
 await Homey.logic.updateVariable({ id: vPlan.id, variable: { value: JSON.stringify(out) } });
 const txt = out.blocks.map((b) => `${b.f}–${b.t} ${b.m}${b.m === 'ladda' ? ' ' + b.w + ' W' : ''}`).join(', ');
-console.log((DRY ? 'TEST ' : '') + tm.d + ': ' + txt + (sunH.length ? ` · soltimmar egen ${sunH.join(',')}` : '') + ` · kvar vid midnatt ca ${e0} kWh · laddar ${kwh} kWh · ca ${spar} kr`);
+console.log((DRY ? 'TEST ' : '') + tm.d + ': ' + txt + (sunH.length ? ` · soltimmar egen ${sunH.join(',')}` : '') + ` · kvar vid midnatt ca ${e0} kWh (${e0src}${mods ? ': ' + mods.map((m) => m.n + ' ' + m.s + ' ' + m.soc + ' %').join(', ') : ''}) · laddar ${kwh} kWh · ca ${spar} kr`);
 return txt;
