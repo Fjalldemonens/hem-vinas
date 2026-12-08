@@ -7,7 +7,7 @@
 <meta name="description" content="Belysning, temperatur, energi och städning från Homey Pro.">
 <meta name="theme-color" content="#F2F5F8" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#080F16" media="(prefers-color-scheme: dark)">
-<meta name="app-version" content="2026-12-02.1">
+<meta name="app-version" content="2026-12-08.1">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -1063,8 +1063,8 @@ div.house.night img.fl.on{opacity:.9}
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
 
-<script src="config.js?v=2026-12-02.1"></script>
-<script src="homey.js?v=2026-12-02.1"></script>
+<script src="config.js?v=2026-12-08.1"></script>
+<script src="homey.js?v=2026-12-08.1"></script>
 <script>
 (() => {
   const S = 'Homey';
@@ -2288,8 +2288,15 @@ div.house.night img.fl.on{opacity:.9}
     box.append(mk('div', 'fromn', 'Köpt räknas med köppriset per kvart (spot, Tibbers påslag, nätavgift och energiskatt inkl. moms), sålt med spotpriset per kvart + Ellevios produktionsersättning.'));
   }
 
+  // Elmätaren: namnet "Elmätare" först, annars en enhet med meter_power.imported som inte är en stickpropp
+  // (Shelly-pluggarna för kyl/disk/tvätt har också meter_power.imported sedan 2026-11-27 och togs förut i stället för Pulse).
+  function gridMeter() {
+    return devices.find((d) => /elmätare/i.test(d.name || '')) ||
+      devices.find((d) => has(d, 'meter_power.imported') && d.type !== 'socket' && !/kyl|disk|tvätt/i.test(d.name || ''));
+  }
+
   function renderEnergy() {
-    const grid = devices.find((d) => has(d, 'meter_power.imported') || /elmätare/i.test(d.name));
+    const grid = gridMeter();
     const sun = devices.find((d) => d.type === 'solarpanel');
     const car = devices.find((d) => has(d, 'charging_target_level') && has(d, 'measure_battery'));   // elbilen (Volvo On Call), hittas på capabilities
     const batt = devices.find((d) => d.type === 'battery' && d !== car);
@@ -3289,7 +3296,7 @@ div.house.night img.fl.on{opacity:.9}
       document.documentElement.setAttribute('data-theme', th);
       document.querySelectorAll('meta[name="theme-color"]').forEach((m) => m.setAttribute('content', night ? '#080F16' : '#F2F5F8'));
     }
-    { const gd = devices.find((d) => has(d, 'meter_power.imported') || /elmätare/i.test(d.name)), gp = gd ? Number(val(gd, 'measure_power')) : NaN;
+    { const gd = gridMeter(), gp = gd ? Number(val(gd, 'measure_power')) : NaN;
       const col = gridColor(gp, document.documentElement.getAttribute('data-theme') === 'dark' || (!document.documentElement.getAttribute('data-theme') && matchMedia('(prefers-color-scheme: dark)').matches));
       if ($('hv')) { if (col) $('hv').style.setProperty('--gridc', col); else $('hv').style.removeProperty('--gridc'); } }
     { const dk = document.documentElement.getAttribute('data-theme') === 'dark' || (!document.documentElement.getAttribute('data-theme') && matchMedia('(prefers-color-scheme: dark)').matches);
