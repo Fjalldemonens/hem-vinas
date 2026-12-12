@@ -58,6 +58,38 @@ for (const devId of Object.keys(S)) {
     global.set('stadchk_' + devId, diffs.length ? JSON.stringify(ck) : '');
   } catch (err) { note('Kontroll efter start: FEL ' + (err && err.message)); global.set('stadchk_' + devId, ''); }
 }
+// 1c. Startkontroll (2026-12-12): Roborock-kortet kan svara OK fast roboten aldrig får kommandot (Saros 10R 2026-12-10 13:30 och
+//     2026-12-12 08:30: "startade" i loggen, men roboten stod kvar i stationen). Har roboten inte börjat städa inom VERIFY_MIN
+//     (status uppdateras ca var 5:e min) – och tid/yta inte ändrats – skickas samma startkommando en gång till. Startar den
+//     inte då heller loggas det och en push skickas.
+const VERIFY_MIN = 8;
+const PUSH_USER = { athomId: '5c08def71e8cc270e8bba43b', id: '0977a908-9766-4ae2-8784-f4db30f05858', name: 'Ulf Johansson' };
+const push = async (text) => { try { await Homey.flow.runFlowCardAction({ id: 'homey:manager:mobile:push_text', args: { text, user: PUSH_USER } }); } catch (e) { log('push FEL', e && e.message); } };
+for (const devId of Object.keys(S)) {
+  let vf = null; try { vf = JSON.parse(global.get('stadver_' + devId) || 'null'); } catch (e) {}
+  if (!vf) continue;
+  try {
+    const d = await Homey.devices.getDevice({ id: devId });
+    const c = d.capabilitiesObj || {};
+    const val = (k) => (c[k] ? c[k].value : null);
+    const cs = String(val('battery_charging_state') || '');
+    const charging = /charg/i.test(cs) && !/dis/i.test(cs);
+    const ran = val('is_cleaning') === true || (val('dock') === false && !charging) || val('clean_time') !== vf.ct0 || val('clean_area') !== vf.ca0;
+    if (ran) { global.set('stadver_' + devId, ''); continue; }
+    if (Date.now() - vf.at < VERIFY_MIN * 60000) continue;
+    if (!vf.n) {
+      await Homey.flow.runFlowCardAction({ id: 'homey:device:' + devId + ':' + vf.card, args: vf.args });
+      note(d.name.trim() + ': startade inte – försöker igen');
+      vf.n = 1; vf.at = Date.now();
+      global.set('stadver_' + devId, JSON.stringify(vf));
+      global.set('stadlast_' + devId, String(Date.now()));
+    } else {
+      note(d.name.trim() + ': startade inte (2 försök)');
+      global.set('stadver_' + devId, '');
+      await push(d.name.trim() + ' startade inte enligt schemat (två försök). Kolla roboten i Roborock-appen.');
+    }
+  } catch (err) { note('Startkontroll: FEL ' + (err && err.message)); global.set('stadver_' + devId, ''); }
+}
 // 2. Starta nästa jobb när roboten är ledig. Roborock-appen uppdaterar status ungefär var 5:e minut,
 //    därför minst 15 min mellan två starter så ett pågående jobb aldrig avbryts av gammal status.
 let started = 0;
@@ -77,19 +109,23 @@ for (const devId of Object.keys(S)) {
   global.set('stadlast_' + devId, String(Date.now()));
   const set = (cap, value) => Homey.devices.setCapabilityValue({ deviceId: devId, capabilityId: cap, value });
   const names = s.rooms.map((id) => { const o = ((c.clean_room_pick && c.clean_room_pick.values) || []).find((x) => String(x.id) === String(id)); return o ? (typeof o.title === 'object' ? (o.title.sv || o.title.en) : o.title) : null; }).filter(Boolean);
+  let card = '', args = {};
   try {
     for (const [cap, value] of [['clean_mode', s.mode], ['suction_power', s.suction], ['scrub_intensity', s.scrub], ['mop_route', s.route]]) {
       if (value != null && c[cap] && String(val(cap)) !== String(value)) { await set(cap, value); await pause(2000, devId); }
     }
     if (names.length) {
-      await Homey.flow.runFlowCardAction({ id: 'homey:device:' + devId + ':clean_room', args: { rooms: names.join(', '), repeat: s.repeat } });
+      card = 'clean_room'; args = { rooms: names.join(', '), repeat: s.repeat };
+      await Homey.flow.runFlowCardAction({ id: 'homey:device:' + devId + ':' + card, args });
       note(d.name.trim() + ': startade ' + names.join(', ') + (s.repeat > 1 ? ' (' + s.repeat + ' varv)' : '') + (q.length ? ', ' + q.length + ' i kö' : ''));
     } else {
-      await Homey.flow.runFlowCardAction({ id: 'homey:device:' + devId + ':clean_all', args: {} });
+      card = 'clean_all'; args = {};
+      await Homey.flow.runFlowCardAction({ id: 'homey:device:' + devId + ':' + card, args });
       note(d.name.trim() + ': startade hela hemmet' + (q.length ? ', ' + q.length + ' i kö' : ''));
     }
     const want = {}; for (const [cap, value] of [['clean_mode', s.mode], ['suction_power', s.suction], ['scrub_intensity', s.scrub], ['mop_route', s.route]]) if (value != null && c[cap]) want[cap] = value;
     if (Object.keys(want).length) global.set('stadchk_' + devId, JSON.stringify({ at: Date.now(), want, n: 0 }));
+    global.set('stadver_' + devId, JSON.stringify({ at: Date.now(), card, args, n: 0, ct0: val('clean_time'), ca0: val('clean_area') }));
     started++;
   } catch (err) { note(d.name.trim() + ': FEL ' + (err && err.message)); }
 }
