@@ -63,6 +63,10 @@ for (const devId of Object.keys(S)) {
 //     (status uppdateras ca var 5:e min) – och tid/yta inte ändrats – skickas samma startkommando en gång till. Startar den
 //     inte då heller loggas det och en push skickas.
 const VERIFY_MIN = 8;
+// 2026-12-16: omstart av appen Roborock Cloud löser felet. Därför startas appen om innan det andra försöket,
+// och startkortet skickas igen efter RESTART_MIN så att appen hunnit upp.
+const RESTART_MIN = 3;
+const ROBO_APP = { id: 'be.functor.roborock', name: 'Roborock Cloud' };
 const PUSH_USER = { athomId: '5c08def71e8cc270e8bba43b', id: '0977a908-9766-4ae2-8784-f4db30f05858', name: 'Ulf Johansson' };
 const push = async (text) => { try { await Homey.flow.runFlowCardAction({ id: 'homey:manager:mobile:push_text', args: { text, user: PUSH_USER } }); } catch (e) { log('push FEL', e && e.message); } };
 for (const devId of Object.keys(S)) {
@@ -72,21 +76,35 @@ for (const devId of Object.keys(S)) {
     const d = await Homey.devices.getDevice({ id: devId });
     const c = d.capabilitiesObj || {};
     const val = (k) => (c[k] ? c[k].value : null);
+    // appen nyss omstartad: vänta, skicka sedan samma start en gång till
+    if (vf.n === 1 && !vf.sent) {
+      if (Date.now() - vf.at < RESTART_MIN * 60000) continue;
+      vf.sent = true; vf.at = Date.now();
+      global.set('stadver_' + devId, JSON.stringify(vf));
+      global.set('stadlast_' + devId, String(Date.now()));
+      await Homey.flow.runFlowCardAction({ id: 'homey:device:' + devId + ':' + vf.card, args: vf.args });
+      note(d.name.trim() + ': skickade starten igen efter omstart');
+      continue;
+    }
+    // utan status (t.ex. under omstart) går det inte att avgöra något
+    if (val('dock') == null && val('is_cleaning') == null) continue;
     const cs = String(val('battery_charging_state') || '');
     const charging = /charg/i.test(cs) && !/dis/i.test(cs);
     const ran = val('is_cleaning') === true || (val('dock') === false && !charging) || val('clean_time') !== vf.ct0 || val('clean_area') !== vf.ca0;
     if (ran) { global.set('stadver_' + devId, ''); continue; }
     if (Date.now() - vf.at < VERIFY_MIN * 60000) continue;
     if (!vf.n) {
-      await Homey.flow.runFlowCardAction({ id: 'homey:device:' + devId + ':' + vf.card, args: vf.args });
-      note(d.name.trim() + ': startade inte – försöker igen');
-      vf.n = 1; vf.at = Date.now();
+      let restarted = true;
+      try { await Homey.flow.runFlowCardAction({ id: 'homey:manager:apps:restart_app', args: { app: ROBO_APP } }); }
+      catch (e) { restarted = false; note('Omstart av Roborock Cloud: FEL ' + (e && e.message)); }
+      note(d.name.trim() + ': startade inte – ' + (restarted ? 'startar om Roborock Cloud' : 'försöker igen'));
+      vf.n = 1; vf.sent = false; vf.at = Date.now();
       global.set('stadver_' + devId, JSON.stringify(vf));
       global.set('stadlast_' + devId, String(Date.now()));
     } else {
       note(d.name.trim() + ': startade inte (2 försök)');
       global.set('stadver_' + devId, '');
-      await push(d.name.trim() + ' startade inte enligt schemat (två försök). Kolla roboten i Roborock-appen.');
+      await push(d.name.trim() + ' startade inte enligt schemat, inte heller efter omstart av Roborock Cloud. Kolla roboten i Roborock-appen.');
     }
   } catch (err) { note('Startkontroll: FEL ' + (err && err.message)); global.set('stadver_' + devId, ''); }
 }
@@ -142,6 +160,7 @@ for (const devId of Object.keys(S)) {
     const c = d.capabilitiesObj || {};
     const val = (k) => (c[k] ? c[k].value : null);
     let R = {}; try { R = JSON.parse(global.get('stadrun_' + devId) || '{}') || {}; } catch (e) {}
+    if (val('is_cleaning') == null) continue;
     const on = val('is_cleaning') === true, ct = val('clean_time'), ca = val('clean_area');
     if (on && !R.on) R = { on: true, ct0: ct, ca0: ca };
     else if (!on && R.on) R = { on: false, end: Date.now(), ct0: R.ct0, ca0: R.ca0 };
