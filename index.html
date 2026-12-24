@@ -938,6 +938,30 @@ div.house.night img.fl.on{opacity:.9}
 .stadhus .shi>img.av.on{opacity:1}
 .stadhus .shi>img.nat{transition:filter .9s ease}
 .stadhus .shi>img.nat.dark{filter:brightness(.78) saturate(.7)}
+/* Hem Vinäs 2.0 steg 2 (2026-12-24): kompaktare energikort, statustext bryts i stället för att kapas, prisremsa, riktningsprickar, y-axel i öre */
+.hvc2{padding:6px 5px}
+.hvc2 .k{font-size:.76rem}
+.hvc2 .s{white-space:normal;overflow:visible;text-overflow:clip;line-height:1.2}
+#hcBatt .ic{width:26px;height:33px;margin-bottom:0}
+#hcEv .ic{width:64%;margin:0 auto 1px}
+.nowp{display:flex;align-items:center;width:100%;margin:4px 0 8px;padding:8px 14px;border:0;border-radius:14px;background:var(--sub);font:inherit;color:var(--fg);text-align:left;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.nowp>span{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.nowp .nc{align-items:flex-end;border-left:1px solid var(--line);padding-left:12px}
+.nowp small{font-size:12px;font-weight:600;color:var(--muted);white-space:nowrap}
+.nowp b{font-size:17px;font-weight:800;white-space:nowrap}
+.nowp b.inc{color:var(--green-ink)}
+.nowp .tag{font-size:10.5px;padding:1px 7px;margin-left:4px;vertical-align:1px}
+.hvdot{stroke:var(--card);stroke-width:1.3}
+.vchart .vgrid{stroke:var(--line);stroke-width:1}
+.vchart .vunit{font-size:10px;font-weight:600;fill:var(--muted);font-family:var(--f-body)}
+details.info{margin-top:12px;border-top:1px solid var(--line);padding-top:10px;font-size:13px;color:var(--muted)}
+details.info summary{cursor:pointer;font-weight:700;color:var(--fg);list-style:none;display:flex;align-items:center;gap:6px}
+details.info summary::-webkit-details-marker{display:none}
+details.info summary::before{content:"ⓘ";font-weight:400;color:var(--muted)}
+details.info summary::after{content:"›";margin-left:auto;transition:transform .2s}
+details.info[open] summary::after{transform:rotate(90deg)}
+details.info p{margin:8px 0 0;line-height:1.45}
+details.info b{color:var(--fg)}
 </style>
 </head>
 <body>
@@ -1033,6 +1057,7 @@ div.house.night img.fl.on{opacity:.9}
         <button class="hvc2 br" type="button" data-more="ev" style="--c:var(--evc,var(--ev))" id="hcEv"><span class="ic"><svg viewBox="0 0 24 24"><path d="M5 11l1.7-4.3A2 2 0 0 1 8.6 5.4h6.8a2 2 0 0 1 1.9 1.3L19 11a2.5 2.5 0 0 1 2 2.4V17a1 1 0 0 1-1 1h-1v1.5a1 1 0 0 1-1 1h-1.5a1 1 0 0 1-1-1V18H8.5v1.5a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V18H4a1 1 0 0 1-1-1v-3.6A2.5 2.5 0 0 1 5 11z" fill="currentColor"/><path d="M7 10.6l1.2-3.1h7.6l1.2 3.1z" fill="var(--card)" opacity=".85"/><circle cx="7" cy="14.2" r="1.3" fill="var(--card)"/><circle cx="17" cy="14.2" r="1.3" fill="var(--card)"/></svg></span><div class="k"><span id="hlEv">Elbil</span></div><div class="v num" id="hvEv">–</div><div class="s" id="hsEv"></div></button>
         <div class="hvhome2"><div class="k">— HEMMA —</div><div class="v num" id="hvHome">–</div></div>
       </div>
+      <button class="nowp" id="nowStrip" type="button" hidden aria-label="Visa elpris"><span class="np"><small>Elpris nu <span class="tag" id="npT" hidden></span></small><b class="num" id="npV">–</b></span><span class="nc"><small id="ncL">Idag</small><b class="num" id="ncV">–</b></span></button>
       <svg viewBox="0 0 340 352" role="img" aria-labelledby="flowT">
         <title id="flowT">Energiflöde mellan sol, nät, batteri, hus och laddbox</title>
         <path class="wire" d="M100.2 126.4 L126.2 147.1"/><path class="wire" d="M239.8 126.4 L213.8 147.1"/><path class="wire" d="M100.2 237.6 L126.2 216.9"/><path class="wire" d="M239.8 237.6 L213.8 216.9"/>
@@ -2091,7 +2116,7 @@ div.house.night img.fl.on{opacity:.9}
     const days = P.days, arr = [], ts = [], dIdx = [];
     days.forEach((d, di) => { const t0 = new Date(d.s).getTime(), iv = (d.iv || 15) * 60000; (d[kind] || []).forEach((v, k) => { arr.push(Number(v)); ts.push(t0 + k * iv); dIdx.push([di, k]); }); });
     const ivMs = (days[0].iv || 15) * 60000, n = arr.length, now = Date.now();
-    const W = 340, H = 196, L = 4, R = 4, T = 50, B = 20;
+    const W = 340, H = 196, L = 30, R = 4, T = 50, B = 20;
     const mn = Math.min(...arr), mx = Math.max(...arr), span = Math.max(mx - mn, 0.05);
     const lo = Math.max(Math.min(0, mn), mn - span * 0.35), hi = mx + span * 0.06;
     const x = (i) => L + (W - L - R) * i / n, y = (v) => T + (H - T - B) * (1 - (v - lo) / (hi - lo));
@@ -2113,9 +2138,14 @@ div.house.night img.fl.on{opacity:.9}
     const bands = (runs || []).filter((r) => Array.isArray(r) && r[1] > t0 && r[0] < tEnd).map((r) => [Math.max(r[0], t0), Math.min(r[1], tEnd)]);
     const clip = mkEl('clipPath', { id: id + 'c' }, defs);
     bands.forEach(([a, b]) => { const x1 = xt(a), w = Math.max(2, xt(b) - x1); mkEl('rect', { x: x1, y: T - 6, width: w, height: H - B - T + 6, class: 'vband' }); mkEl('rect', { x: x1, y: 0, width: w, height: H }, clip); });
+    // Y-axel (2.0 steg 2): stödlinjer med etikett i öre, enheten överst
+    { const span100 = (hi - lo) * 100, step = [5, 10, 20, 25, 50, 100, 200, 250, 500].find((st) => span100 / st <= 4) || 1000;
+      for (let v = Math.ceil(lo * 100 / step) * step; v <= hi * 100 + 1e-6; v += step) { const yy = y(v / 100); if (yy < T - 2 || yy > H - B - 2) continue;
+        mkEl('line', { x1: L, x2: W - R, y1: yy, y2: yy, class: 'vgrid' }); const t = mkEl('text', { x: L - 5, y: yy + 3.5, 'text-anchor': 'end', class: 'ax' }); t.textContent = String(v); }
+      const u = mkEl('text', { x: 0, y: T - 12, class: 'vunit' }); u.textContent = 'öre/kWh'; }
     // Referenslinjer (prickade) med etikett i öre
     const srt = arr.slice().sort((a, b) => a - b), q = (f) => srt[Math.floor(f * (srt.length - 1))];
-    [q(0.33), q(0.9)].forEach((v) => { mkEl('line', { x1: L, x2: W - R, y1: y(v), y2: y(v), class: 'vref' }); const t = mkEl('text', { x: L + 2, y: y(v) - 3, class: 'vrefl' }); t.textContent = String(Math.round(v * 100)); });
+    [q(0.33), q(0.9)].forEach((v) => { mkEl('line', { x1: L, x2: W - R, y1: y(v), y2: y(v), class: 'vref' }); const t = mkEl('text', { x: W - R - 2, y: y(v) - 3, 'text-anchor': 'end', class: 'vrefl' }); t.textContent = String(Math.round(v * 100)); });
     // Passerat (grått) och kommande (blått)
     mkEl('path', { d: areaPath(0, nowI), fill: 'url(#' + id + 'p)' });
     mkEl('path', { d: areaPath(nowI, n), fill: 'url(#' + id + 'f)' });
@@ -2124,7 +2154,7 @@ div.house.night img.fl.on{opacity:.9}
     if (bands.length) mkEl('path', { d: stepPath(0, n), class: 'vln', stroke: 'var(--vgreen)', 'clip-path': 'url(#' + id + 'c)' });
     // Tidsaxel: var 4:e timme, 00 vid dygnsskifte
     const lbl = mkEl('g', {});
-    ts.forEach((t, k) => { const hh = new Date(t).getHours(), mm = new Date(t).getMinutes(); if (mm === 0 && hh % 4 === 0) { const tx = mkEl('text', { x: x(k), y: H - 5, 'text-anchor': k === 0 ? 'start' : 'middle', class: 'ax' }, lbl); tx.textContent = String(hh).padStart(2, '0'); } });
+    ts.forEach((t, k) => { const hh = new Date(t).getHours(), mm = new Date(t).getMinutes(); if (mm === 0 && hh % 4 === 0) { const tx = mkEl('text', { x: x(k), y: H - 5, 'text-anchor': 'middle', class: 'ax' }, lbl); tx.textContent = String(hh).padStart(2, '0'); } });
     { const tx = mkEl('text', { x: W - R, y: H - 5, 'text-anchor': 'end', class: 'ax' }, lbl); tx.textContent = '00'; }
     mkEl('line', { x1: L, x2: W - R, y1: H - B, y2: H - B, class: 'vbase' });
     // Nu-punkt
@@ -2178,6 +2208,8 @@ div.house.night img.fl.on{opacity:.9}
     return svg;
   }
   let priceScrubbing = false, pricePending = null;
+  const ore = (v) => f0.format(Math.round(Number(v) * 100));   // 2.0: elpris i öre (Ulfs val 2026-12-24)
+  let stripP = null;
   function renderPrice(dev) {
     // Uppdatera inte kortet mitt i ett fingerdrag – rita om när fingret släpps
     if (priceScrubbing) { pricePending = dev; return; }
@@ -2185,7 +2217,7 @@ div.house.night img.fl.on{opacity:.9}
     const P = priceData();
     if (!P) {
       if (!dev) { pc.append(mk('div', 'empty', devices.length ? 'Inga elpriser än. Flödet AI 12 i Homey hämtar dem var 15:e minut.' : 'Hämtar elpris…')); return; }
-      const big = mk('div', 'big num'); big.append(document.createTextNode(f2.format(val(dev, 'measure_price_total'))), mk('small', '', ' kr/kWh')); pc.append(big); return;
+      const big = mk('div', 'big num'); big.append(document.createTextNode(ore(val(dev, 'measure_price_total'))), mk('small', '', ' öre/kWh')); pc.append(big); stripP = { v: Number(val(dev, 'measure_price_total')) }; return;
     }
     const today = P.days[0], iv = (today.iv || 15) * 60000, t0 = new Date(today.s).getTime();
     const idx = Math.floor((Date.now() - t0) / iv);
@@ -2200,7 +2232,7 @@ div.house.night img.fl.on{opacity:.9}
     // Nivåetiketten gäller alltid köppriset (imp) mot dygnets köppriser
     const sortedI = day.imp.slice().sort((a, b) => a - b), qi = (f) => sortedI[Math.floor(f * (sortedI.length - 1))];
     const level = (v) => v >= qi(0.9) ? ['Mycket dyrt', 'price'] : v >= qi(0.66) ? ['Dyrt', 'price'] : v <= qi(0.33) ? ['Billigt', 'ok'] : ['Normalt', 'plain'];
-    const diff = (i) => f2.format(day.imp[i] - day.exp[i]);
+    const diff = (i) => ore(day.imp[i] - day.exp[i]);
     const head = mk('div', 'phead');
     // Uppdrag 2: ELPRIS NU + nivåetikett till höger, Köp/Sälj bredvid varandra (valt pris stort till vänster, imp/exp ur AI Elpriser),
     // raden "N min kvar på kvarten · skillnad X kr" (skillnad = köp − sälj)
@@ -2210,10 +2242,10 @@ div.house.night img.fl.on{opacity:.9}
       const cols = mk('div', 'pcols');
       const c1 = mk('div', 'pcol'), big = mk('div', 'big num');
       big.style.color = priceKind === 'imp' ? 'var(--price)' : 'var(--green-ink)';
-      big.append(document.createTextNode(f2.format(v)), mk('small', '', ' kr/kWh'));
+      big.append(document.createTextNode(ore(v)), mk('small', '', ' öre/kWh'));
       c1.append(mk('div', 'plbl', priceKind === 'imp' ? 'Köp' : 'Sälj'), big);
       const c2 = mk('div', 'pcol pcol2'), b2 = mk('div', 'big2 num');
-      b2.append(document.createTextNode(Number.isFinite(Number(ov)) && ov !== null ? f2.format(ov) : '–'), mk('small', '', ' kr/kWh'));
+      b2.append(document.createTextNode(Number.isFinite(Number(ov)) && ov !== null ? ore(ov) : '–'), mk('small', '', ' öre/kWh'));
       if (priceKind === 'exp') b2.style.color = 'var(--price)';
       c2.append(mk('div', 'plbl', priceKind === 'imp' ? 'Sälj' : 'Köp'), b2);
       cols.append(c1, c2);
@@ -2222,12 +2254,13 @@ div.house.night img.fl.on{opacity:.9}
     const showDefault = () => {
       if (priceDay === 0 && arr[idx] != null) {
         const left = Math.max(1, Math.ceil((t0 + (idx + 1) * iv - Date.now()) / 60000));
-        setHead(arr[idx], day[otherK][idx], left + ' min kvar på kvarten · skillnad ' + diff(idx) + ' kr', level(day.imp[idx]), 'Elpris nu');
+        setHead(arr[idx], day[otherK][idx], left + ' min kvar på kvarten · skillnad ' + diff(idx) + ' öre', level(day.imp[idx]), 'Elpris nu');
       } else {
         const ai = avg(day.imp), ae = avg(day.exp);
-        setHead(avg(arr), avg(day[otherK]), 'Snitt ' + (priceDay === 0 ? 'idag' : 'imorgon') + ' · skillnad ' + f2.format(ai - ae) + ' kr', null, priceDay === 0 ? 'Idag' : 'Imorgon');
+        setHead(avg(arr), avg(day[otherK]), 'Snitt ' + (priceDay === 0 ? 'idag' : 'imorgon') + ' · skillnad ' + ore(ai - ae) + ' öre', null, priceDay === 0 ? 'Idag' : 'Imorgon');
       }
     };
+    stripP = today.imp[idx] != null ? { v: today.imp[idx], lv: level(today.imp[idx]) } : null;
     showDefault();
     // Under drag i grafen: stora siffran visar vald kvart, som i Tibber
     // Grafen visar valt dygn (Idag/Imorgon, sedan 2026-11-27.4 – förut båda dygnen, då såg knapparna likadana ut)
@@ -2242,7 +2275,7 @@ div.house.night img.fl.on{opacity:.9}
       const D = P.days[d], st = new Date(D.s).getTime() + i * iv;
       const sI = D.imp.slice().sort((a, b) => a - b), qd = (f) => sI[Math.floor(f * (sI.length - 1))];
       const lv = (v) => v >= qd(0.9) ? ['Mycket dyrt', 'price'] : v >= qd(0.66) ? ['Dyrt', 'price'] : v <= qd(0.33) ? ['Billigt', 'ok'] : ['Normalt', 'plain'];
-      setHead(D[priceKind][i], D[otherK][i], 'skillnad ' + f2.format(D.imp[i] - D.exp[i]) + ' kr', lv(D.imp[i]), (d === 0 ? 'Idag ' : 'Imorgon ') + hm(st) + '–' + hm(st + iv));
+      setHead(D[priceKind][i], D[otherK][i], 'skillnad ' + ore(D.imp[i] - D.exp[i]) + ' öre', lv(D.imp[i]), (d === 0 ? 'Idag ' : 'Imorgon ') + hm(st) + '–' + hm(st + iv));
     };
     const ctl = mk('div', 'pair');
     ctl.append(mk('span', 'ptit', (priceKind === 'imp' ? 'Köppris' : 'Säljpris') + ' per kvart'), segBtns([['imp', 'Köp'], ['exp', 'Sälj']], priceKind, (v) => { priceKind = v; renderPrice(dev); }));
@@ -2252,10 +2285,10 @@ div.house.night img.fl.on{opacity:.9}
     if (LKr && LKr.some((r) => Array.isArray(r) && r[1] > dayT0 && r[0] < dEnd)) { const lg = mk('div', 'vleg'); lg.append(mk('span', 'vlg', 'Bilen laddade')); pc.append(lg); }
     // Lägst/högst under grafen för både idag och imorgon
     const foot = mk('div', 'rangel num');
-    foot.append(mk('span', '', 'Lägst ' + f2.format(mn) + ' kl ' + slotStart(mn)), mk('span', '', 'Högst ' + f2.format(mx) + ' kl ' + slotStart(mx)));
+    foot.append(mk('span', '', 'Lägst ' + ore(mn) + ' öre kl ' + slotStart(mn)), mk('span', '', 'Högst ' + ore(mx) + ' öre kl ' + slotStart(mx)));
     pc.append(foot);
-    if (priceKind === 'exp') pc.append(mk('div', 'ptip', 'Högst säljpris ' + (priceDay === 0 ? 'idag' : 'imorgon') + ' kl ' + slotStart(mx) + ', ' + f2.format(mx) + ' kr/kWh. Gäller överskott från både solceller och batteri.'));
-    const dseg = segBtns([[0, 'Idag'], [1, 'Imorgon' + (P.days.length > 1 ? ' · snitt ' + f2.format(avg(P.days[1][priceKind])) : ''), P.days.length < 2]], priceDay, (v) => { priceDay = v; renderPrice(dev); });
+    if (priceKind === 'exp') pc.append(mk('div', 'ptip', 'Högst säljpris ' + (priceDay === 0 ? 'idag' : 'imorgon') + ' kl ' + slotStart(mx) + ', ' + ore(mx) + ' öre/kWh. Gäller överskott från både solceller och batteri.'));
+    const dseg = segBtns([[0, 'Idag'], [1, 'Imorgon' + (P.days.length > 1 ? ' · snitt ' + ore(avg(P.days[1][priceKind])) + ' öre' : ''), P.days.length < 2]], priceDay, (v) => { priceDay = v; renderPrice(dev); });
     dseg.classList.add('full'); pc.append(dseg);
     if (P.days.length < 2) pc.append(mk('div', 'fine', 'Morgondagens priser kommer vid 13-tiden.'));
   }
@@ -2298,6 +2331,18 @@ div.house.night img.fl.on{opacity:.9}
     el.append(mk('div', 'appnote', 'Kostnad = förbrukning × köppriset för varje kvart (inkl. påslag enligt Homey Energy). Räknas av flödet AI 14 i Homey, uppdaterad ' + hhmm(A.u) + '.'));
   }
 
+  // 2.0 steg 2: förklaringen av kostnaden i en hopfällbar ruta (förut alltid synlig text)
+  function costInfo() {
+    const d = mk('details', 'info'), sm = mk('summary', '', 'Vad ingår i kostnaden?'); d.append(sm);
+    const p = (b, t) => { const e = mk('p'); e.append(mk('b', '', b + ' '), document.createTextNode(t)); d.append(e); };
+    p('Netto', '= köpt el − såld el.');
+    p('Köpt', 'räknas per kvart med köppriset: spotpris, elhandlarens påslag, nätets överföringsavgift och energiskatt, inkl. moms.');
+    p('Sålt', 'räknas per kvart med spotpriset plus nätägarens produktionsersättning (ingen moms).');
+    p('Ingår inte:', 'fasta månadsavgifter för elnät och elhandel, Grid Rewards och liknande ersättningar. Skattereduktion för såld el gäller inte el som matas in från 2026.');
+    p('Solel', 'som huset använder själv syns inte som kostnad – den minskar det köpta.');
+    d.append(mk('p', '', 'Uppskattning från Homey (flödet AI 14). Fakturan kan skilja några procent.'));
+    return d;
+  }
   // Månadsrutan (2026-11-16.32): egen ruta under Idag i samma form – kostnad hittills, minikort Köpt/Sålt, föregående månad bakom en knapp
   let pmOpen = false;
   function renderMonths(cur, prev) {
@@ -2307,7 +2352,7 @@ div.house.night img.fl.on{opacity:.9}
     ttl.textContent = name((cur || prev).m);
     if (cur) {
       const c = cur.ikr - cur.ekr, th = mk('div', 'th'), bb = mk('b', c < 0 ? 'inc' : '', f0.format(Math.abs(c)) + '\u00a0kr');
-      th.append(mk('span', '', c < 0 ? 'Intäkt hittills' : 'Kostnad hittills'), bb); box.append(th);
+      th.append(mk('span', '', c < 0 ? 'Nettointäkt hittills' : 'Nettokostnad hittills'), bb); box.append(th);
       const m3 = mk('div', 'm3'); m3.style.setProperty('--n', 2);
       [['Köpt', cur.ik, cur.ikr], ['Sålt', cur.ek, cur.ekr]].forEach(([l, k, kr]) => { const d = mk('div', 'mc'), bv = mk('b', '', f0.format(k)); bv.append(mk('i', '', 'kWh')); d.append(mk('small', '', l), bv, mk('small', '', f0.format(kr) + '\u00a0kr')); m3.append(d); });
       box.append(m3);
@@ -2322,7 +2367,7 @@ div.house.night img.fl.on{opacity:.9}
         box.append(k);
       }
     }
-    box.append(mk('div', 'fromn', 'Köpt räknas med köppriset per kvart (spot, Tibbers påslag, nätavgift och energiskatt inkl. moms), sålt med spotpriset per kvart + Ellevios produktionsersättning.'));
+    box.append(costInfo());
   }
 
   // Elmätaren: namnet "Elmätare" först, annars en enhet med meter_power.imported som inte är en stickpropp
@@ -2377,7 +2422,7 @@ div.house.night img.fl.on{opacity:.9}
     else { if (grid && has(grid, 'accumulatedCost')) cost = Number(val(grid, 'accumulatedCost')); if (grid && has(grid, 'meter_power')) kIn = Number(val(grid, 'meter_power')); }
     if (cost !== null && Number.isFinite(cost)) {
       const th = mk('div', 'th'), bb = mk('b', cost < 0 ? 'inc' : '', f2.format(Math.abs(cost)) + '\u00a0kr');
-      th.append(mk('span', '', cost < 0 ? 'Intäkt hittills' : 'Kostnad hittills'), bb); td.append(th);
+      th.append(mk('span', '', cost < 0 ? 'Nettointäkt hittills' : 'Nettokostnad hittills'), bb); td.append(th);
     }
     const cards = [];
     if (kIn !== null && Number.isFinite(kIn)) cards.push([G ? 'Köpt' : 'Förbrukat', f1.format(kIn)]);
@@ -2389,6 +2434,12 @@ div.house.night img.fl.on{opacity:.9}
       td.append(m3);
     }
     const fr = G && [fromTxt(G.imp), fromTxt(G.exp)].find(Boolean); if (fr) td.append(mk('div', 'fromn', 'Räknat ' + fr));
+    { const st = $('nowStrip'), hasC = cost !== null && Number.isFinite(cost);
+      if (st) { st.hidden = !stripP && !hasC;
+        $('npV').textContent = stripP ? ore(stripP.v) + '\u00a0öre' : '–';
+        const tg = $('npT'); tg.hidden = !(stripP && stripP.lv); if (stripP && stripP.lv) { tg.textContent = stripP.lv[0]; tg.className = 'tag ' + stripP.lv[1]; }
+        $('ncL').textContent = hasC && cost < 0 ? 'Idag netto +' : 'Idag netto';
+        $('ncV').textContent = hasC ? f2.format(Math.abs(cost)) + '\u00a0kr' : '–'; $('ncV').classList.toggle('inc', hasC && cost < 0); } }
     renderMonths(GM && { m: GM.m, ik: GM.imp.kwh, ikr: GM.imp.kr, ek: GM.exp.kwh, ekr: GM.exp.kr }, GP);
     const ph = $('phases'); ph.replaceChildren();
     ['L1', 'L2', 'L3'].forEach((L) => { if (grid && has(grid, 'measure_current.' + L)) { const c = mk('div', 'ph'); c.append(mk('div', 'k', 'Fas ' + L), mk('div', 'v', f1.format(val(grid, 'measure_current.' + L)) + ' A')); ph.append(c); } });
@@ -2506,7 +2557,7 @@ div.house.night img.fl.on{opacity:.9}
   function flowSummary(ok, g, s, b, e) {
     const say = $('flowSay'), src = $('flowSrc'); if (!say || !src) return;
     say.hidden = !ok; src.hidden = !ok; if (!ok) return;
-    const S2 = [['Sol', s, 'var(--sun)'], ['Batteri', Math.max(0, b), 'var(--batt)'], ['Nät', Math.max(0, g), 'var(--grid)']].filter((x) => x[1] > 50);
+    const S2 = [['Sol', s, 'var(--sun)'], ['Batteri', Math.max(0, b), 'var(--battc,var(--batt))'], ['Nät', Math.max(0, g), 'var(--gridc,var(--grid))']].filter((x) => x[1] > 50);
     const tot = S2.reduce((a, x) => a + x[1], 0) || 1;
     const out = [];
     if (g < -50) out.push('säljer ' + W(-g) + ' till nätet');
@@ -2539,6 +2590,7 @@ div.house.night img.fl.on{opacity:.9}
   }
   const MORE = { batt: ['Husbatteri', 'battCard'], ev: ['Laddbox och bil', 'evCard'], sol: ['Solceller', 'mvSol'], fas: ['Faser', 'mvFas'], app: ['Vitvaror', 'mvApp'] };
   function openMore(k) { const m = MORE[k]; if (m) sheetNode('more-' + k, m[0], $(m[1])); }
+  if ($('nowStrip')) $('nowStrip').addEventListener('click', () => { const pc = $('priceCard'); if (pc) pc.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
   document.querySelectorAll('[data-more]').forEach((b) => {
     const go = () => openMore(b.dataset.more);
     b.addEventListener('click', go);
@@ -3273,6 +3325,19 @@ div.house.night img.fl.on{opacity:.9}
     ctx.putImageData(out, 0, 0);
     cv.style.setProperty('--cc', col);   // glöden i CSS, så den byts med temat utan omritning
   }
+  // Steg 2 (2.0): en prick som åker längs linjen åt strömmens håll (rev = mot kortet), så riktningen syns även utan pilspets
+  function hvDot(n, path, idle, rev) {
+    const ns = 'http://www.w3.org/2000/svg';
+    let dot = $('hd' + n), am = dot && dot.querySelector('animateMotion');
+    if (!dot) {
+      dot = document.createElementNS(ns, 'circle'); dot.id = 'hd' + n; dot.setAttribute('r', '3.8'); dot.setAttribute('class', 'hvdot');
+      am = document.createElementNS(ns, 'animateMotion'); am.setAttribute('dur', '2.2s'); am.setAttribute('repeatCount', 'indefinite'); am.setAttribute('calcMode', 'linear'); am.setAttribute('keyTimes', '0;1');
+      const mp = document.createElementNS(ns, 'mpath'); mp.setAttribute('href', '#hf' + n); mp.setAttributeNS('http://www.w3.org/1999/xlink', 'xlink:href', '#hf' + n);
+      am.append(mp); dot.append(am); path.after(dot);
+    }
+    dot.style.fill = path.getAttribute('stroke'); dot.style.display = idle ? 'none' : '';
+    const kp = rev ? '1;0' : '0;1'; if (am.getAttribute('keyPoints') !== kp) am.setAttribute('keyPoints', kp);
+  }
   function heroSync() {
     const t = (id) => ($(id) ? $(id).textContent.trim() : '');
     const card = (c, v, s, f) => { $('hv' + c).textContent = t(v) || '–'; $('hs' + c).textContent = t(s); $('hc' + c).classList.toggle('off', $(f).classList.contains('idle')); };
@@ -3285,7 +3350,7 @@ div.house.night img.fl.on{opacity:.9}
         const km = cr ? Number(val(cr, 'range_battery')) : NaN;
         if (t('lEv') && isFinite(km) && km >= 0) $('hlEv').textContent += ' · ' + Math.round(km) + ' km'; } catch (e) {}
       $('hvHome').textContent = t('vHome') || '–';
-      [['Sun', 'fSun'], ['Grid', 'fGrid'], ['Batt', 'fBatt'], ['Ev', 'fEv']].forEach(([n, f]) => { const s = $(f), d = $('hf' + n); const rev = s.classList.contains('rev'); d.classList.toggle('idle', s.classList.contains('idle')); d.classList.toggle('rev', rev); d.removeAttribute('marker-end'); d.removeAttribute('marker-start'); });   // ingen pilspets sedan 2026-11-22.5 – strecken rinner åt det håll strömmen går (rev = mot kortet)
+      [['Sun', 'fSun'], ['Grid', 'fGrid'], ['Batt', 'fBatt'], ['Ev', 'fEv']].forEach(([n, f]) => { const s = $(f), d = $('hf' + n); const rev = s.classList.contains('rev'); d.classList.toggle('idle', s.classList.contains('idle')); d.classList.toggle('rev', rev); d.removeAttribute('marker-end'); d.removeAttribute('marker-start'); hvDot(n, d, s.classList.contains('idle'), rev); });   // ingen pilspets sedan 2026-11-22.5 – strecken rinner åt det håll strömmen går (rev = mot kortet)
     }
     const L = lights().filter((d) => val(d, 'onoff') === true && !OUTSIDE.test(d.zone || ''));
     const lo = L.some((d) => /^Bottenvåning/i.test(floorOf(d.zone || ''))), hi = L.some((d) => /^Övervåning/i.test(floorOf(d.zone || '')));
@@ -3338,13 +3403,13 @@ div.house.night img.fl.on{opacity:.9}
     }
     { const gd = gridMeter(), gp = gd ? Number(val(gd, 'measure_power')) : NaN;
       const col = gridColor(gp, document.documentElement.getAttribute('data-theme') === 'dark' || (!document.documentElement.getAttribute('data-theme') && matchMedia('(prefers-color-scheme: dark)').matches));
-      if ($('hv')) { if (col) $('hv').style.setProperty('--gridc', col); else $('hv').style.removeProperty('--gridc'); } }
+      if ($('hv')) { if (col) $('hv').parentElement.style.setProperty('--gridc', col); else $('hv').parentElement.style.removeProperty('--gridc'); } }
     { const dk = document.documentElement.getAttribute('data-theme') === 'dark' || (!document.documentElement.getAttribute('data-theme') && matchMedia('(prefers-color-scheme: dark)').matches);
       const bd = devices.find((d) => d.type === 'battery' && has(d, 'measure_battery') && !has(d, 'charging_target_level'));
       const pct = bd ? Number(val(bd, 'measure_battery')) : NaN, ic = $('hcBatt') && $('hcBatt').querySelector('.ic');
       if (ic && Number.isFinite(pct)) {
         const col = battLevelColor(pct, dk), chg = /^Laddar(?! ur)/i.test(($('vBattSt') && $('vBattSt').textContent) || ''), key = [Math.round(pct), col, chg].join('|');
-        $('hv').style.setProperty('--battc', col);
+        $('hv').parentElement.style.setProperty('--battc', col);
         if (ic.dataset.k !== key) { ic.innerHTML = battIconSvg(pct, col, chg, dk); ic.dataset.k = key; }
       } }
     { const dk = document.documentElement.getAttribute('data-theme') === 'dark' || (!document.documentElement.getAttribute('data-theme') && matchMedia('(prefers-color-scheme: dark)').matches);
@@ -3354,7 +3419,7 @@ div.house.night img.fl.on{opacity:.9}
         const chg = /^Laddar(?! ur)/i.test(($('sEv') && $('sEv').textContent) || '') || /CHARGING/i.test(String(val(car, 'charging_system_status') || ''));
         if (Number.isFinite(pct)) {
           const col = battLevelColor(pct, dk), key = [Math.round(pct), tgt, col, chg].join('|');
-          $('hv').style.setProperty('--evc', col);   // linje, pil och statustext i bilens nivåfärg (2026-11-21.19)
+          $('hv').parentElement.style.setProperty('--evc', col);   // linje, pil och statustext i bilens nivåfärg (2026-11-21.19)
           if (!ic.querySelector('canvas')) ic.innerHTML = '<img src="img/bil.webp" alt=""><img class="lt" src="img/bil-ljus.webp" alt=""><canvas></canvas><span class="bolt" aria-hidden="true">⚡</span>';
           ic.classList.toggle('chg', chg);
           if (ic.dataset.k !== key) { drawCarCells(ic.querySelector('canvas'), pct, col); ic.dataset.k = key; }
