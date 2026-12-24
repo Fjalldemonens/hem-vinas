@@ -954,6 +954,17 @@ div.house.night img.fl.on{opacity:.9}
 .hvdot{stroke:var(--card);stroke-width:1.3}
 .vchart .vgrid{stroke:var(--line);stroke-width:1}
 .vchart .vunit{font-size:10px;font-weight:600;fill:var(--muted);font-family:var(--f-body)}
+.vchart .bpl-bg{fill:var(--sub)}
+.vchart .bpl.ladda{fill:var(--vblue)} .vchart .bpl.egen{fill:var(--vgreen)} .vchart .bpl.vila{fill:var(--faint);opacity:.35}
+.vchart .bpl.act{opacity:.75} .vchart .bpl.act.vila{opacity:.2}
+.vleg{flex-wrap:wrap;row-gap:4px}
+.vleg .blg::before{content:'';display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.vleg .blg.ladda::before{background:var(--vblue)} .vleg .blg.egen::before{background:var(--vgreen)} .vleg .blg.vila::before{background:var(--faint);opacity:.45}
+.bplan{margin-top:14px;padding:12px 14px;border-radius:14px;background:var(--sub)}
+.bplan .bph{font-weight:700;margin-bottom:6px}
+.bplan .kv{margin:0;padding:2px 0;font-size:14px;gap:6px 10px}
+.bplan .kv .k{white-space:nowrap}
+.bplan .bpw{font-size:13px;line-height:1.45;margin:8px 0 4px}
 details.info{margin-top:12px;border-top:1px solid var(--line);padding-top:10px;font-size:13px;color:var(--muted)}
 details.info summary{cursor:pointer;font-weight:700;color:var(--fg);list-style:none;display:flex;align-items:center;gap:6px}
 details.info summary::-webkit-details-marker{display:none}
@@ -2112,16 +2123,18 @@ details.info b{color:var(--fg)}
   // passerad tid grå, laddperioder (AI Laddkostnad runs, faktisk laddning) som grönt fält, prickade linjer för "billigt"/"dyrt"
   // (33:e/90:e percentilen), priser i öre, bubbla överst med pris + tid medan man drar. onScrub(dag, kvart) / onScrub(-1).
   const DAYN = ['sön', 'mån', 'tis', 'ons', 'tors', 'fre', 'lör'];
-  function priceChart(P, kind, onScrub, runs) {
+  function priceChart(P, kind, onScrub, runs, lanes) {
+    lanes = lanes || [];
     const days = P.days, arr = [], ts = [], dIdx = [];
     days.forEach((d, di) => { const t0 = new Date(d.s).getTime(), iv = (d.iv || 15) * 60000; (d[kind] || []).forEach((v, k) => { arr.push(Number(v)); ts.push(t0 + k * iv); dIdx.push([di, k]); }); });
     const ivMs = (days[0].iv || 15) * 60000, n = arr.length, now = Date.now();
-    const W = 340, H = 196, L = 30, R = 4, T = 50, B = 20;
+    const W = 340, H = 196, L = 36, R = 4, T = 50, B = 20;
     const mn = Math.min(...arr), mx = Math.max(...arr), span = Math.max(mx - mn, 0.05);
     const lo = Math.max(Math.min(0, mn), mn - span * 0.35), hi = mx + span * 0.06;
     const x = (i) => L + (W - L - R) * i / n, y = (v) => T + (H - T - B) * (1 - (v - lo) / (hi - lo));
     const ns = 'http://www.w3.org/2000/svg', svg = document.createElementNS(ns, 'svg');
-    svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H); svg.setAttribute('class', 'pchart vchart'); svg.setAttribute('role', 'img');
+    const LH = lanes.length ? lanes.length * 16 + 6 : 0;   // 2.0 steg 3: band för batteriplan/utfall under tidsaxeln
+    svg.setAttribute('viewBox', '0 0 ' + W + ' ' + (H + LH)); svg.setAttribute('class', 'pchart vchart'); svg.setAttribute('role', 'img');
     svg.setAttribute('aria-label', (kind === 'imp' ? 'Köppris' : 'Säljpris') + ' per kvart ' + (days.length > 1 ? 'idag och imorgon' : 'idag') + ', ' + Math.round(mn * 100) + ' till ' + Math.round(mx * 100) + ' öre per kWh');
     const mkEl = (nm, a, parent) => { const e = document.createElementNS(ns, nm); Object.entries(a).forEach(([k, v]) => e.setAttribute(k, v)); (parent || svg).append(e); return e; };
     const id = 'pc' + (++pcId), defs = mkEl('defs', {});
@@ -2157,6 +2170,14 @@ details.info b{color:var(--fg)}
     ts.forEach((t, k) => { const hh = new Date(t).getHours(), mm = new Date(t).getMinutes(); if (mm === 0 && hh % 4 === 0) { const tx = mkEl('text', { x: x(k), y: H - 5, 'text-anchor': 'middle', class: 'ax' }, lbl); tx.textContent = String(hh).padStart(2, '0'); } });
     { const tx = mkEl('text', { x: W - R, y: H - 5, 'text-anchor': 'end', class: 'ax' }, lbl); tx.textContent = '00'; }
     mkEl('line', { x1: L, x2: W - R, y1: H - B, y2: H - B, class: 'vbase' });
+    // Batteriband: Plan (AI 21) och Utfall (AI Batterihistorik). Laddar = blått, egenförbrukning/urladdning = grönt, vila = grått
+    lanes.forEach((ln, li) => {
+      const yy = H + 4 + li * 16;
+      const tl = mkEl('text', { x: L - 5, y: yy + 9, 'text-anchor': 'end', class: 'ax' }); tl.textContent = ln.lbl;
+      mkEl('rect', { x: L, y: yy, width: W - L - R, height: 11, rx: 3, class: 'bpl-bg' });
+      ln.segs.forEach((g) => { const a = Math.max(g.a, t0), b = Math.min(g.b, tEnd); if (b <= a) return;
+        mkEl('rect', { x: xt(a), y: yy, width: Math.max(1, xt(b) - xt(a)), height: 11, class: 'bpl ' + g.m + (ln.act ? ' act' : '') }); });
+    });
     // Nu-punkt
     // Nu-punkt (2026-11-27.3: tydligare – pulserande gloria, vit ring och punkt i seriens färg, prickad nu-linje)
     if (hasNow && nowI < n) { const ng = mkEl('g', { class: 'nowg' }), cx = x(nowI + 0.5), cy = y(arr[nowI]);
@@ -2183,7 +2204,7 @@ details.info b{color:var(--fg)}
       sT1.textContent = Math.round(arr[i] * 100) + ' öre';
       sT2.textContent = DAYN[new Date(ts[i]).getDay()] + ' ' + hm(ts[i]) + '–' + hm(ts[i] + ivMs);
       sg.style.display = ''; const ng = svg.querySelector('.nowg'); if (ng) ng.style.display = 'none';
-      onScrub && onScrub(dIdx[i][0], dIdx[i][1]);
+      onScrub && onScrub(dIdx[i][0], dIdx[i][1], ts[i]);
     };
     const hide = () => {
       if (cur < 0) return; cur = -1; sg.style.display = 'none';
@@ -2225,6 +2246,7 @@ details.info b{color:var(--fg)}
     const day = P.days[priceDay];
     const arr = day[priceKind], mn = Math.min(...arr), mx = Math.max(...arr);
     const dayT0 = new Date(day.s).getTime(), otherK = priceKind === 'imp' ? 'exp' : 'imp';
+    const ymd = ymdOf(dayT0), plan = planFor(ymd);
     const slotStart = (v) => hm(dayT0 + arr.indexOf(v) * iv);
     const avg = (a) => a.reduce((x, y) => x + y, 0) / a.length;
     // Rubriken har alltid samma form (stort pris + chip på en rad, undertext på egen rad) för Idag, Imorgon och vid drag,
@@ -2275,14 +2297,20 @@ details.info b{color:var(--fg)}
       const D = P.days[d], st = new Date(D.s).getTime() + i * iv;
       const sI = D.imp.slice().sort((a, b) => a - b), qd = (f) => sI[Math.floor(f * (sI.length - 1))];
       const lv = (v) => v >= qd(0.9) ? ['Mycket dyrt', 'price'] : v >= qd(0.66) ? ['Dyrt', 'price'] : v <= qd(0.33) ? ['Billigt', 'ok'] : ['Normalt', 'plain'];
-      setHead(D[priceKind][i], D[otherK][i], 'skillnad ' + ore(D.imp[i] - D.exp[i]) + ' öre', lv(D.imp[i]), (d === 0 ? 'Idag ' : 'Imorgon ') + hm(st) + '–' + hm(st + iv));
+      const pm = plan ? planAt(plan, new Date(st).getHours()) : null;
+      setHead(D[priceKind][i], D[otherK][i], 'skillnad ' + ore(D.imp[i] - D.exp[i]) + ' öre' + (pm ? ' · plan: ' + PLAN_TXT[pm.m] + (pm.m === 'ladda' && pm.w ? ' ' + W(pm.w) : '') : ''), lv(D.imp[i]), (d === 0 ? 'Idag ' : 'Imorgon ') + hm(st) + '–' + hm(st + iv));
     };
     const ctl = mk('div', 'pair');
     ctl.append(mk('span', 'ptit', (priceKind === 'imp' ? 'Köppris' : 'Säljpris') + ' per kvart'), segBtns([['imp', 'Köp'], ['exp', 'Sälj']], priceKind, (v) => { priceKind = v; renderPrice(dev); }));
     let LKr = null; try { LKr = (JSON.parse(varVal('AI Laddkostnad') || '') || {}).runs || null; } catch (e) {}
-    pc.append(head, ctl, priceChart(Object.assign({}, P, { days: [day] }), priceKind, onScrub, LKr));
+    const act = priceDay === 0 ? actualFor(ymd) : null;
+    const lanes = []; if (plan) lanes.push({ lbl: 'Plan', segs: planSegs(plan, dayT0) }); if (act && act.length) lanes.push({ lbl: 'Utfall', segs: act, act: true });
+    pc.append(head, ctl, priceChart(Object.assign({}, P, { days: [day] }), priceKind, onScrub, LKr, lanes));
     const dEnd = dayT0 + arr.length * iv;
-    if (LKr && LKr.some((r) => Array.isArray(r) && r[1] > dayT0 && r[0] < dEnd)) { const lg = mk('div', 'vleg'); lg.append(mk('span', 'vlg', 'Bilen laddade')); pc.append(lg); }
+    { const car = LKr && LKr.some((r) => Array.isArray(r) && r[1] > dayT0 && r[0] < dEnd);
+      if (car || lanes.length) { const lg = mk('div', 'vleg'); if (car) lg.append(mk('span', 'vlg', 'Bilen laddade'));
+        if (lanes.length) lg.append(mk('span', 'blg ladda', 'Laddar'), mk('span', 'blg egen', 'Använder batteriet'), mk('span', 'blg vila', 'Vilar'));
+        pc.append(lg); } }
     // Lägst/högst under grafen för både idag och imorgon
     const foot = mk('div', 'rangel num');
     foot.append(mk('span', '', 'Lägst ' + ore(mn) + ' öre kl ' + slotStart(mn)), mk('span', '', 'Högst ' + ore(mx) + ' öre kl ' + slotStart(mx)));
@@ -2291,6 +2319,46 @@ details.info b{color:var(--fg)}
     const dseg = segBtns([[0, 'Idag'], [1, 'Imorgon' + (P.days.length > 1 ? ' · snitt ' + ore(avg(P.days[1][priceKind])) + ' öre' : ''), P.days.length < 2]], priceDay, (v) => { priceDay = v; renderPrice(dev); });
     dseg.classList.add('full'); pc.append(dseg);
     if (P.days.length < 2) pc.append(mk('div', 'fine', 'Morgondagens priser kommer vid 13-tiden.'));
+    pc.append(planBox(plan, priceDay === 0 ? 'idag' : 'imorgon', !!act));
+  }
+  // ---- Batteriplan (2.0 steg 3): visar AI 21:s plan, styr ingenting – Homey sköter batteriet ----
+  const PLAN_TXT = { ladda: 'laddar', egen: 'använder batteriet', vila: 'vilar' };
+  const ymdOf = (ms) => { const d = new Date(ms); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+  function planFor(ymd) { const P = jsonVar('AI Batteriplan'); if (!P) return null; if (P.d === ymd && Array.isArray(P.blocks)) return P; if (P.prev && P.prev.d === ymd && Array.isArray(P.prev.blocks)) return P.prev; return null; }
+  const planAt = (plan, h) => plan.blocks.find((b) => parseInt(b.f, 10) <= h && h < parseInt(b.t, 10)) || null;
+  const planSegs = (plan, t0) => plan.blocks.map((b) => ({ a: t0 + parseInt(b.f, 10) * 36e5, b: t0 + parseInt(b.t, 10) * 36e5, m: b.m }));
+  // Utfall ur AI Batterihistorik (5-minutersfack, + = laddar): > 150 W laddar, < −150 W använder, annars vila
+  function actualFor(ymd) {
+    const H = jsonVar('AI Batterihistorik'); if (!H || !Array.isArray(H.days)) return null;
+    const D = H.days.find((x, i) => x.d === ymd || (i === 0 && !/^\d{4}-/.test(String(x.d)))); if (!D || !Array.isArray(D.p)) return null;
+    const iv = (Number(H.iv) || 5) * 6e4, [y, mo, da] = ymd.split('-').map(Number), t0 = new Date(y, mo - 1, da).getTime(), out = [];
+    D.p.forEach((w, k) => { if (w === null || w === undefined || !Number.isFinite(Number(w))) return;
+      const m = w > 150 ? 'ladda' : w < -150 ? 'egen' : 'vila', a = t0 + k * iv, last = out[out.length - 1];
+      if (last && last.m === m && last.b === a) last.b = a + iv; else out.push({ a, b: a + iv, m }); });
+    return out;
+  }
+  function planBox(plan, dayTxt, hasAct) {
+    const box = mk('div', 'bplan');
+    if (!plan) { box.append(mk('div', 'bph', 'Batteriplan ' + dayTxt), mk('div', 'fine', dayTxt === 'imorgon' ? 'Homey (AI 21) gör planen för imorgon när priserna kommit, normalt kl 13–14.' : 'Ingen sparad plan för idag. Från och med imorgon sparas även dagens plan.')); return box; }
+    const hrs = (m) => plan.blocks.filter((b) => b.m === m), span = (bs) => bs.map((b) => b.f.slice(0, 2) + '–' + b.t.slice(0, 2)).join(', ');
+    const imp = Array.isArray(plan.imp) ? plan.imp : [], avgP = (bs) => { const v = []; bs.forEach((b) => { for (let h = parseInt(b.f, 10); h < parseInt(b.t, 10); h++) if (Number.isFinite(imp[h])) v.push(imp[h]); }); return v.length ? Math.round(v.reduce((a, c) => a + c, 0) / v.length) : null; };
+    const L = hrs('ladda'), E = hrs('egen'), pl = avgP(L), pe = avgP(E);
+    box.append(mk('div', 'bph', 'Batteriplan ' + dayTxt));
+    const k = mk('div', 'kv num'), rows = [];
+    if (L.length) rows.push(['Laddar', span(L) + ' · ca ' + f1.format(plan.kwh || 0) + ' kWh']);
+    if (E.length) rows.push(['Används', span(E)]);
+    if (Number.isFinite(plan.e0) && plan.e0 > 0) rows.push(['Kvar sedan dygnet före', f1.format(plan.e0) + ' kWh']);
+    if (Number.isFinite(plan.spar)) rows.push(['Beräknad besparing', f2.format(plan.spar) + ' kr']);
+    kv(k, rows); box.append(k);
+    const why = [];
+    if (L.length && pl !== null && pe !== null) why.push('Laddar när elen kostar ca ' + pl + ' öre och använder energin när den kostar ca ' + pe + ' öre.');
+    else if (!L.length && E.length) why.push('Ingen laddning från nätet – skillnaden mellan billiga och dyra timmar räcker inte för att täcka förlusterna (ca 10 %) och slitaget.');
+    if (Array.isArray(plan.sun) && plan.sun.length) { const rg = []; plan.sun.slice().sort((x, y) => x - y).forEach((h) => { const l = rg[rg.length - 1]; if (l && l[1] === h) l[1] = h + 1; else rg.push([h, h + 1]); });
+      why.push('Kl ' + rg.map(([a, b]) => String(a).padStart(2, '0') + '–' + String(b).padStart(2, '0')).join(', ') + ' används batteriet i stället för att vila, så att solen kan ladda det.'); }
+    why.push('Vilar övriga timmar – där lönar det sig inte att ladda eller ladda ur.');
+    box.append(mk('div', 'bpw', why.join(' ')));
+    box.append(mk('div', 'fine', 'Planen görs av Homey (flödet AI 21) och styr batteriet därifrån – appen bara visar den.' + (hasAct ? ' Utfall = vad batteriet faktiskt gjorde (AI Batterihistorik).' : '')));
+    return box;
   }
   /* ---------- apparater: förbrukning och kostnad från flödet AI 14 (variabeln AI Förbrukning) ---------- */
   const MON = ['januari', 'februari', 'mars', 'april', 'maj', 'juni', 'juli', 'augusti', 'september', 'oktober', 'november', 'december'];

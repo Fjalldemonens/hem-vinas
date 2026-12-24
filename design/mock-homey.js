@@ -75,6 +75,12 @@
       grid: { d: 'idag', imp: { kwh: 13.0, kr: 24.36 }, exp: { kwh: 11.3, kr: 12.88 }, month: { m: '2026-11', imp: { kwh: 612, kr: 1490 }, exp: { kwh: 98, kr: 121 } }, prevMonth: { m: '2026-10', ik: 999, ikr: 1682, ek: 336, ekr: 311 } } },
     'AI Batterihistorik': { u: now, iv: 5, days: [{ d: 'idag', v: pctDay, p: pctDay.map((v, i) => (v == null ? null : Math.round(2500 * Math.cos(i / 30)))) }, { d: 'igår', v: pctDay.map((_, i) => Math.round((50 + 25 * Math.sin(i / 35)) * 10) / 10), p: pctDay.map((_, i) => Math.round(2000 * Math.cos(i / 25))) }] },
     'AI Laddkostnad': { u: now, p: 2.09, last: { start: now - 3 * 864e5, end: now - 3 * 864e5 + 4 * 3600e3, kwh: 28.4, kr: 52.3, from: 31, to: 90 }, cur: { kwh: 6.1, kr: 12.7, from: 58, pause: false }, month: { m: '2026-11', kwh: 142, kr: 268, from: '2026-11-15' }, prevMonth: null },
+    // AI 21 (2.0 steg 3): plan för imorgon + dagens plan i prev
+    'AI Batteriplan': (() => { const ymd = (ms) => { const d = new Date(ms); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+      const imp24 = Array.from({ length: 24 }, (_, h) => Math.round(imp.slice(h * 4, h * 4 + 4).reduce((a, b) => a + b, 0) / 4 * 100));
+      const mk = (d, f) => ({ u: now, d, dry: false, blocks: [{ f: '00:00', t: '03:00', m: 'vila', w: 0 }, { f: '03:00', t: '06:00', m: 'ladda', w: 2500 }, { f: '06:00', t: '10:00', m: 'vila', w: 0 }, { f: '10:00', t: '14:00', m: 'egen', w: 0 }, { f: '14:00', t: '16:00', m: 'vila', w: 0 }, { f: '16:00', t: '21:00', m: 'egen', w: 0 }, { f: '21:00', t: '24:00', m: 'vila', w: 0 }],
+        kwh: 7.5 * f, spar: Math.round(4.2 * f * 100) / 100, load: Array(24).fill(1400), imp: imp24.map((v) => Math.round(v * f)), e0: 1.2, e0src: 'ems', mods: null, sun: [10, 11] });
+      return Object.assign(mk(ymd(t0.getTime() + 864e5), 1.3), { prev: mk(ymd(t0.getTime()), 1) }); })(),
     'AI Termostater': { Badrum: { sp: 24, on: true } },
     'AI Termostat status': { Badrum: { sp: 24, on: true, t: 23.8, h: null, heat: true, u: now - 60000, err: '' } },
     'AI Städschema': { r1: [{ id: 'sa1', on: true, days: [1, 3, 4], time: '13:10', mode: '0', suction: '104', scrub: null, route: '300', rooms: ['5', '6', '3', '2', '1'], repeat: 1 }, { id: 'sa4', on: true, days: [5], time: '09:30', mode: '2', suction: null, scrub: '240', route: '301', rooms: ['5', '3', '1'], repeat: 2 }], r2: [] },

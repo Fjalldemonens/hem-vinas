@@ -8,7 +8,7 @@
 // Lägger in blocken i Homevolt med Homeys kort: laddning W (Charge Setpoint), 0 W = vila,
 // nätbörvärde 0 = egenförbrukning. Skriver AI Batteriplan:
 //   {"u":ms,"d":"2026-12-03","dry":false,"blocks":[{"f":"00:00","t":"06:00","m":"ladda","w":2100}],
-//    "kwh":12.6,"spar":9.4,"load":[24 W],"imp":[24 öre],"e0":4.2,"sun":[11,12]}   spar = beräknad besparing kr,
+//    "kwh":12.6,"spar":9.4,"load":[24 W],"imp":[24 öre],"e0":4.2,"sun":[11,12],"prev":{…dagens plan, samma form…}}   spar = beräknad besparing kr,
 //    sun = timmar som blev egen i stället för vila för att solen ska kunna ladda (sedan 2026-12-04)
 //    e0src = 'ems' (bara inkopplade moduler, Homevolts lokala sida) eller 'homey' (reserv: Homeys snittladdning),
 //    mods = [{n:'BAT00',s:'Connected',soc:1,kwh:0.1}] modulläge när planen gjordes (sedan 2026-12-05)
@@ -177,7 +177,10 @@ if (!DRY) {
     try { await wait(2000); } catch (e) {}
   }
 }
-const out = { u: Date.now(), d: tm.d, dry: DRY, blocks: blocks.map((b) => ({ f: hh(b.f), t: b.t === 24 ? '24:00' : hh(b.t), m: b.m, w: b.w })), kwh, spar, load, imp: price.map(Math.round), e0, e0src, mods: mods ? mods.map(({ n, s, soc, kwh }) => ({ n, s, soc, kwh })) : null, sun: sunH };
+const out = { u: Date.now(), d: tm.d, dry: DRY, blocks: blocks.map((b) => ({ f: hh(b.f), t: b.t === 24 ? '24:00' : hh(b.t), m: b.m, w: b.w })), kwh, spar, load, imp: price.map(Math.round), e0, e0src, mods: mods ? mods.map(({ n, s, soc, kwh }) => ({ n, s, soc, kwh })) : null, sun: sunH,
+  // 2026-12-24 (Hem Vinäs 2.0, Ulfs ok): dagens plan sparas kvar i prev, så att appen kan visa den i elprisgrafen även efter kl 13
+  // (omkörning med force samma dag: old är redan morgondagens plan – behåll dess prev)
+  prev: old && old.d === now.d && Array.isArray(old.blocks) ? (({ prev, ...r }) => r)(old) : old && old.d === tm.d ? (old.prev || null) : null };
 await Homey.logic.updateVariable({ id: vPlan.id, variable: { value: JSON.stringify(out) } });
 const txt = out.blocks.map((b) => `${b.f}–${b.t} ${b.m}${b.m === 'ladda' ? ' ' + b.w + ' W' : ''}`).join(', ');
 console.log((DRY ? 'TEST ' : '') + tm.d + ': ' + txt + (sunH.length ? ` · soltimmar egen ${sunH.join(',')}` : '') + ` · kvar vid midnatt ca ${e0} kWh (${e0src}${mods ? ': ' + mods.map((m) => m.n + ' ' + m.s + ' ' + m.soc + ' %').join(', ') : ''}) · laddar ${kwh} kWh · ca ${spar} kr`);
