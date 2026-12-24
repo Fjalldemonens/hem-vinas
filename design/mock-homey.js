@@ -81,6 +81,10 @@
       const mk = (d, f) => ({ u: now, d, dry: false, blocks: [{ f: '00:00', t: '03:00', m: 'vila', w: 0 }, { f: '03:00', t: '06:00', m: 'ladda', w: 2500 }, { f: '06:00', t: '10:00', m: 'vila', w: 0 }, { f: '10:00', t: '14:00', m: 'egen', w: 0 }, { f: '14:00', t: '16:00', m: 'vila', w: 0 }, { f: '16:00', t: '21:00', m: 'egen', w: 0 }, { f: '21:00', t: '24:00', m: 'vila', w: 0 }],
         kwh: 7.5 * f, spar: Math.round(4.2 * f * 100) / 100, load: Array(24).fill(1400), imp: imp24.map((v) => Math.round(v * f)), e0: 1.2, e0src: 'ems', mods: null, sun: [10, 11] });
       return Object.assign(mk(ymd(t0.getTime() + 864e5), 1.3), { prev: mk(ymd(t0.getTime()), 1) }); })(),
+    // AI 11 (2.0 steg 4): modulläge per batterimodul
+    'AI Homevolt moduler': { u: now, at: now - 4 * 60000, err: '', sys: { s: 'Running', alarm: [] }, mods: [
+      { n: 'BAT00', s: 'Connected', since: now - 5 * 864e5, soc: 15.1, kwh: 0.9, cyc: 31, tmin: 24.5, tmax: 28.1, alarm: [] },
+      { n: 'BAT01', s: 'Standby', since: now - 3 * 3600e3, soc: 36, kwh: 2.2, cyc: 510, tmin: 23, tmax: 24, alarm: [] }] },
     'AI Termostater': { Badrum: { sp: 24, on: true } },
     'AI Termostat status': { Badrum: { sp: 24, on: true, t: 23.8, h: null, heat: true, u: now - 60000, err: '' } },
     'AI Städschema': { r1: [{ id: 'sa1', on: true, days: [1, 3, 4], time: '13:10', mode: '0', suction: '104', scrub: null, route: '300', rooms: ['5', '6', '3', '2', '1'], repeat: 1 }, { id: 'sa4', on: true, days: [5], time: '09:30', mode: '2', suction: null, scrub: '240', route: '301', rooms: ['5', '3', '1'], repeat: 2 }], r2: [] },
