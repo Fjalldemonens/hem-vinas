@@ -8,7 +8,7 @@
 <meta name="description" content="Belysning, temperatur, energi och städning från Homey Pro.">
 <meta name="theme-color" content="#F2F5F8" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#080F16" media="(prefers-color-scheme: dark)">
-<meta name="app-version" content="2.0-beta.3">
+<meta name="app-version" content="2.0-beta.4">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -966,6 +966,26 @@ div.house.night img.fl.on{opacity:.9}
 .bplan .kv{margin:0;padding:2px 0;font-size:14px;gap:6px 10px}
 .bplan .kv .k{white-space:nowrap}
 .bplan .bpw{font-size:13px;line-height:1.45;margin:8px 0 4px}
+.topr{display:flex;align-items:center;gap:8px;flex:none}
+.hbtn{position:relative;width:36px;height:36px;border-radius:18px;border:1px solid var(--line);background:var(--card);color:var(--muted);display:inline-flex;align-items:center;justify-content:center;padding:0;margin-top:6px;cursor:pointer}
+.hbtn svg{width:18px;height:18px}
+.hbtn .hd{position:absolute;right:3px;top:3px;width:9px;height:9px;border-radius:50%;background:var(--faint);border:2px solid var(--card)}
+.hbtn[data-lv=ok] .hd{background:var(--ok)} .hbtn[data-lv=warn] .hd{background:var(--amber)} .hbtn[data-lv=bad] .hd{background:var(--danger)}
+.hbtn[data-lv=bad]{color:var(--danger)}
+@media (max-width:799px){.hbtn{width:28px;height:28px;margin-top:0}.hbtn svg{width:15px;height:15px}}
+.hl-ok{--hc:var(--ok)} .hl-warn{--hc:var(--amber)} .hl-bad{--hc:var(--danger)} .hl-unk{--hc:var(--faint)}
+.hdot{flex:none;width:10px;height:10px;border-radius:50%;background:var(--hc);margin-top:5px}
+.hsum{display:flex;align-items:center;gap:10px;padding:12px 14px;border-radius:14px;background:color-mix(in srgb,var(--hc) 14%,transparent);margin-bottom:12px}
+.hsum .hdot{margin:0;width:12px;height:12px} .hsum b{font-size:17px} .hsum .hsub{margin-left:auto;font-size:12px;color:var(--muted)}
+.hgrp{padding:12px 14px;margin-bottom:12px}
+.hgt{font-size:12px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);margin-bottom:6px}
+.hrow{display:flex;gap:10px;padding:8px 0;border-top:1px solid var(--line)} .hgt + .hrow{border-top:0}
+.htx{min-width:0;flex:1} .htop{display:flex;gap:8px;align-items:baseline}
+.hn{font-weight:700;min-width:0;overflow-wrap:anywhere} .hlv{margin-left:auto;font-size:12px;font-weight:700;color:var(--hc);white-space:nowrap}
+.hl-unk .hlv{color:var(--muted)}
+.hs{font-size:14px;margin-top:1px;overflow-wrap:anywhere} .hsb,.hat{font-size:12px;color:var(--muted);margin-top:2px;overflow-wrap:anywhere}
+.hev{display:flex;gap:10px;font-size:13px;padding:6px 0;border-top:1px solid var(--line)} .hgt + .hev{border-top:0}
+.hek{flex:none;width:5.2em;font-weight:700;color:var(--muted)} .het{min-width:0;overflow-wrap:anywhere}
 details.info{margin-top:12px;border-top:1px solid var(--line);padding-top:10px;font-size:13px;color:var(--muted)}
 details.info summary{cursor:pointer;font-weight:700;color:var(--fg);list-style:none;display:flex;align-items:center;gap:6px}
 details.info summary::-webkit-details-marker{display:none}
@@ -995,7 +1015,8 @@ details.info b{color:var(--fg)}
       <div class="eyebrow" id="date">Hem</div>
       <h1>Hem <b>Vinäs</b></h1>
     </div>
-    <button class="live" id="live" type="button" aria-label="Uppdatera nu"><span class="dot"></span><span id="liveTxt">Ansluter</span><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5"/></svg></button>
+    <div class="topr"><button class="hbtn" id="hlthBtn" type="button" aria-label="Systemhälsa" aria-haspopup="dialog"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h4l2.5-6 4 12 2.5-6H21"/></svg><span class="hd" id="hlthDot"></span></button>
+    <button class="live" id="live" type="button" aria-label="Uppdatera nu"><span class="dot"></span><span id="liveTxt">Ansluter</span><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5"/></svg></button></div>
   </header>
 
   <div class="glance" hidden style="display:none">   <!-- dold 2026-11-21.6: uppgifterna finns i respektive flik; värdena räknas fortfarande (huskorten läser gLights/gOut) -->
@@ -3407,6 +3428,80 @@ details.info b{color:var(--fg)}
     dot.style.fill = path.getAttribute('stroke'); dot.style.display = idle ? 'none' : '';
     const kp = rev ? '1;0' : '0;1'; if (am.getAttribute('keyPoints') !== kp) am.setAttribute('keyPoints', kp);
   }
+  // ---- Systemhälsa (2.0 steg 4): samlad status, bara visning. Grönt = normal drift, gult = avvikelse, rött = bekräftat fel, grått = okänt/data saknas ----
+  const HL = { ok: 'Normal drift', warn: 'Avvikelse', bad: 'Fel', unk: 'Okänt' }, HRANK = { unk: 0, ok: 1, warn: 2, bad: 3 };
+  const hhm = (t) => new Date(t).toLocaleTimeString('sv-SE', { hour: '2-digit', minute: '2-digit' });
+  const whenTxt = (t) => { if (!t) return ''; const d = new Date(t), n = new Date(); return (d.toDateString() === n.toDateString() ? 'idag ' : d.toLocaleDateString('sv-SE', { day: 'numeric', month: 'short' }) + ' ') + hhm(t); };
+  function healthData() {
+    const G = [];   // grupper: {t, items:[{lv, n, s, at, sub}]}
+    const add = (t, items) => G.push({ t, items });
+    // Homey Pro
+    { const sec = lastOk ? (Date.now() - lastOk) / 1000 : null;
+      add('Homey Pro', [{ lv: lastErr ? 'bad' : !lastOk ? 'unk' : sec > 120 ? 'warn' : 'ok', n: 'Anslutning', s: lastErr || (lastOk ? (lastWhere ? lastWhere.charAt(0).toUpperCase() + lastWhere.slice(1) : 'Ansluten') + ' · ' + devices.length + ' enheter' : 'Ansluter…'), at: lastOk }]); }
+    // Homevolt
+    { const st = String(varVal('AI Homevolt status') || ''), M = jsonVar('AI Homevolt moduler'), items = [];
+      const lv = !st ? 'unk' : /^FEL|^Ingen kontakt/i.test(st) ? 'bad' : /svarar inte|står still/i.test(st) ? 'warn' : 'ok';
+      items.push({ lv, n: 'System', s: st || 'Ingen status än (AI 11)', sub: M && M.sys && M.sys.s ? 'EMS: ' + M.sys.s + (M.sys.alarm && M.sys.alarm.length ? ' · ' + M.sys.alarm.join(', ') : '') : '' });
+      if (!M || !Array.isArray(M.mods)) items.push({ lv: 'unk', n: 'Batterimoduler', s: 'Ingen moduldata än – AI 11 skriver var 10:e minut' });
+      else { const old = !M.at || Date.now() - M.at > 30 * 60000;
+        M.mods.forEach((m) => { const conn = /^connected$/i.test(m.s), hard = /fault|error|fail/i.test(m.s) || (m.alarm && m.alarm.length);
+          const parts = [m.s || 'okänt läge']; if (!conn && m.since) parts[0] += ' sedan ' + whenTxt(m.since);
+          if (Number.isFinite(m.soc)) parts.push(f1.format(m.soc) + ' %'); if (Number.isFinite(m.kwh)) parts.push(f1.format(m.kwh) + ' kWh');
+          const sub = [Number.isFinite(m.tmin) ? f1.format(m.tmin) + '–' + f1.format(m.tmax) + ' °C' : '', Number.isFinite(m.cyc) ? m.cyc + ' cykler' : '', m.alarm && m.alarm.length ? m.alarm.join(', ') : ''].filter(Boolean).join(' · ');
+          items.push({ lv: old ? 'unk' : hard ? 'bad' : conn ? 'ok' : 'warn', n: m.n, s: parts.join(' · '), sub: (old ? 'Gammal avläsning' + (M.err ? ' – Homevolts lokala sida svarar inte (' + M.err + ')' : '') + '. ' : '') + sub, at: M.at }); }); }
+      add('Husbatteri (Homevolt)', items); }
+    // Solceller och laddbox
+    { const items = [];
+      devices.filter((d) => d.type === 'solarpanel').forEach((d) => { const seen = lastSeen(d), w = Math.max(0, Number(val(d, 'measure_power')) || 0);
+        items.push({ lv: d.available === false ? 'bad' : seen && Date.now() - seen > 30 * 60000 ? 'warn' : seen ? 'ok' : 'unk', n: d.name || 'Solceller', s: d.available === false ? 'Ej nåbar' + (d.unavailableMessage ? ': ' + d.unavailableMessage : '') : W(w) + (w > 20 ? ' · producerar' : ''), at: seen }); });
+      devices.filter((d) => d.type === 'evcharger').forEach((d) => { const seen = lastSeen(d), sol = String(varVal('AI Solladdning status') || '');
+        items.push({ lv: d.available === false || /^FEL/.test(sol) ? 'bad' : seen && Date.now() - seen > 60 * 60000 ? 'warn' : seen ? 'ok' : 'unk', n: d.name || 'Laddbox', s: d.available === false ? 'Ej nåbar' : ($('evSt') ? $('evSt').textContent : '') || '–', sub: sol ? 'Solladdning: ' + sol : '', at: seen }); });
+      if (items.length) add('Solceller och laddbox', items); }
+    // Robotar (en per namn, Roborock-enheten först – samma som robotväljaren)
+    { const all = devices.filter((d) => d.type === 'vacuumcleaner'), seenN = new Set(), items = [];
+      const logL = String(varVal('AI Städlogg') || '').split('\n').filter(Boolean);
+      all.slice().sort((a, b) => (isRR(b) ? 1 : 0) - (isRR(a) ? 1 : 0)).forEach((d) => { const k = String(d.name || '').trim().toLowerCase(); if (seenN.has(k)) return; seenN.add(k);
+        const [st] = robStat(d), fail = logL.find((l) => l.toLowerCase().includes(k) && /startade inte/i.test(l));
+        const failNew = fail && /startade inte \(2 försök\)/i.test(fail) && logL.indexOf(fail) < 3;
+        items.push({ lv: d.available === false ? 'bad' : failNew ? 'warn' : 'ok', n: d.name, s: st + (has(d, 'measure_battery') ? ' · ' + f0.format(val(d, 'measure_battery')) + ' %' : ''), sub: failNew ? 'Senast: ' + fail : '', at: lastSeen(d) }); });
+      if (items.length) add('Städrobotar', items); }
+    // Låga batterier (samma gräns som rumskorten och AI 10: < 10 % eller batterilarm)
+    { const low = devices.filter((d) => d.available !== false && (has(d, 'measure_battery') ? val(d, 'measure_battery') < 10 : val(d, 'alarm_battery') === true) && d.type !== 'vacuumcleaner' && d.type !== 'battery' && !has(d, 'charging_target_level'));
+      add('Batterier i givare', low.length ? low.map((d) => ({ lv: 'warn', n: d.name, s: 'Batteri ' + (has(d, 'measure_battery') ? f0.format(val(d, 'measure_battery')) + ' %' : 'lågt') + (battType(d) ? ' · byt ' + battType(d) : ''), sub: d.zone || '' }))
+        : [{ lv: devices.length ? 'ok' : 'unk', n: 'Alla givare', s: devices.length ? 'Inget batteri under 10 %' : 'Ingen data' }]); }
+    // Offline
+    { const off = devices.filter((d) => d.available === false);
+      add('Enheter offline', off.length ? off.map((d) => ({ lv: 'bad', n: d.name, s: d.unavailableMessage || 'Ej nåbar', sub: d.zone || '', at: lastSeen(d) }))
+        : [{ lv: devices.length ? 'ok' : 'unk', n: 'Alla enheter', s: devices.length ? 'Alla ' + devices.length + ' svarar' : 'Ingen data' }]); }
+    return G;
+  }
+  function healthLevel(G) { let w = 'unk'; G.forEach((g) => g.items.forEach((x) => { if (HRANK[x.lv] > HRANK[w]) w = x.lv; })); return w; }
+  function renderHealth() {
+    const G = healthData(), lv = healthLevel(G), b = $('hlthBtn'); if (!b) return;
+    b.dataset.lv = lv; b.setAttribute('aria-label', 'Systemhälsa: ' + HL[lv]);
+    if (SH.key === 'health') fillHealth($('sheetBody'), G, lv);
+  }
+  function fillHealth(body, G, lv) {
+    body.replaceChildren();
+    const sum = mk('div', 'hsum hl-' + lv); sum.append(mk('span', 'hdot'), mk('b', '', lv === 'ok' ? 'Allt fungerar' : lv === 'warn' ? 'Något avviker' : lv === 'bad' ? 'Fel upptäckt' : 'Status okänd'), mk('span', 'hsub', 'Uppdaterad ' + (lastOk ? hhm(lastOk) : '–')));
+    body.append(sum);
+    G.forEach((g) => { const c = mk('div', 'card hgrp'); c.append(mk('div', 'hgt', g.t));
+      g.items.forEach((x) => { const r = mk('div', 'hrow hl-' + x.lv); const tx = mk('div', 'htx');
+        const top = mk('div', 'htop'); top.append(mk('span', 'hn', x.n), mk('span', 'hlv', HL[x.lv])); tx.append(top, mk('div', 'hs', x.s));
+        if (x.sub) tx.append(mk('div', 'hsb', x.sub)); if (x.at) tx.append(mk('div', 'hat', 'Senast ' + whenTxt(x.at)));
+        r.append(mk('span', 'hdot'), tx); c.append(r); });
+      body.append(c); });
+    // Senaste händelser: Homevolt-loggen och städloggens fel
+    const ev = [];
+    String(varVal('AI Homevolt logg') || '').split('\n').filter((l) => l && l !== '-').slice(0, 6).forEach((l) => ev.push(['Batteri', l]));
+    String(varVal('AI Städlogg') || '').split('\n').filter((l) => /startade inte|fel|misslyck|försöker igen/i.test(l)).slice(0, 4).forEach((l) => ev.push(['Städ', l]));
+    const P = jsonVar('AI Batteriplan'); if (P && P.u) ev.push(['Batteriplan', 'Plan för ' + P.d + ' gjord ' + whenTxt(P.u) + (P.dry ? ' (test)' : '')]);
+    const c = mk('div', 'card hgrp'); c.append(mk('div', 'hgt', 'Senaste händelser'));
+    if (!ev.length) c.append(mk('div', 'fine', 'Inga händelser.'));
+    ev.forEach(([k, l]) => { const r = mk('div', 'hev'); r.append(mk('span', 'hek', k), mk('span', 'het', l)); c.append(r); });
+    body.append(c, mk('div', 'fine', 'Bara visning – appen ändrar ingenting. Batterimodulerna läses av flödet AI 11 var 10:e minut från Homevolts lokala sida.'));
+  }
+  $('hlthBtn').addEventListener('click', () => { const body = sheetOpen('health', 'Systemhälsa', null); fillHealth(body, healthData(), healthLevel(healthData())); });
   function heroSync() {
     const t = (id) => ($(id) ? $(id).textContent.trim() : '');
     const card = (c, v, s, f) => { $('hv' + c).textContent = t(v) || '–'; $('hs' + c).textContent = t(s); $('hc' + c).classList.toggle('off', $(f).classList.contains('idle')); };
@@ -3511,7 +3606,7 @@ details.info b{color:var(--fg)}
     if ($('hmOut')) { $('hmOut').textContent = t('gOut') || '–'; $('hmOut').style.color = getComputedStyle($('gOut')).color; }
   }
   { const re = renderEnergy, rl = renderLights, rt = renderTemp;
-    renderEnergy = function () { const r = re.apply(this, arguments); try { heroSync(); } catch (e) {} return r; };
+    renderEnergy = function () { const r = re.apply(this, arguments); try { heroSync(); } catch (e) {} try { renderHealth(); } catch (e) { console.error(e); } return r; };
     renderLights = function () { const r = rl.apply(this, arguments); try { heroSync(); } catch (e) {} return r; };
     renderTemp = function () { const r = rt.apply(this, arguments); try { heroSync(); } catch (e) {} return r; }; }
   // Städ: genomskinligt hus – Saros på bottenvåningen, Q7 på övervåningen (2026-11-21.20). Roboten hittas via zonens våning.

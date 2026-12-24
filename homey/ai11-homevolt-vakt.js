@@ -131,6 +131,19 @@ await setVar('AI Homevolt status',
   : global.get('hvStop') === true && !stopQuiet ? 'FEL sedan ' + fmt(global.get('hvStopAt')) + ': ' + (stopWhy.join('; ') || global.get('hvStopWhy'))
   : global.get('hvFault') === true ? 'FEL sedan ' + fmt(global.get('hvFaultAt')) + ': ' + (why || global.get('hvFaultWhy') || 'batterimodul i fel')
   : 'OK, senaste data ' + fmt(last) + (global.get('hvStop') === true ? ' (står still sedan ' + fmt(global.get('hvStopAt')).slice(11) + ', känt BAT00-fel)' : emsErr ? ' (lokal sida svarar inte)' : ignList ? ' (' + ignList + ')' : ''));
+// 2026-12-24 (Hem Vinäs 2.0, Ulfs ok): modulläget till appens systemhälsa – AI Homevolt moduler
+//   {u,at,err,sys:{s,alarm[]},mods:[{n,s,since,soc,kwh,cyc,tmin,tmax,alarm[]}]}  u = senaste körning, at = senaste lyckade läsning av ems.json
+//   Svarar inte sidan behålls förra avläsningen (at oförändrad) och err fylls i – appen visar då hur gammal den är.
+{
+  let prevM = {}; try { prevM = JSON.parse(getVar('AI Homevolt moduler') || '{}') || {}; } catch (e) {}
+  const num = (v, k) => (v === null || v === undefined || !Number.isFinite(Number(v)) ? null : Math.round(Number(v) * k) / 10);
+  const outM = mods ? { u: Date.now(), at: Date.now(), err: '', sys: ems ? { s: String(ems.state_str || ''), alarm: emsFlags.map(short) } : null,
+      mods: mods.map((m) => ({ n: name(m), s: String(m.state_str || ''), since: MS[String(m.id)] ? MS[String(m.id)].since : null,
+        soc: num(m.soc, 0.1), kwh: num(m.energy_avail, 0.01), cyc: m.cycle_count != null ? Number(m.cycle_count) : null,
+        tmin: num(m.tmin, 1), tmax: num(m.tmax, 1), alarm: (m.alarm_str || []).map(short) })) }
+    : { ...prevM, u: Date.now(), err: emsErr || 'ingen moduldata' };
+  await setVar('AI Homevolt moduler', JSON.stringify(outM));
+}
 const all = [...msgs, ...quiet].join(' ');
 if (all) {
   const old = getVar('AI Homevolt logg').split('\n').filter((l) => l && l !== '-');
