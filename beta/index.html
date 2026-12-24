@@ -8,7 +8,7 @@
 <meta name="description" content="Belysning, temperatur, energi och städning från Homey Pro.">
 <meta name="theme-color" content="#F2F5F8" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#080F16" media="(prefers-color-scheme: dark)">
-<meta name="app-version" content="2.0-beta.4">
+<meta name="app-version" content="2.0-beta.5">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -3453,9 +3453,11 @@ details.info b{color:var(--fg)}
     // Solceller och laddbox
     { const items = [];
       devices.filter((d) => d.type === 'solarpanel').forEach((d) => { const seen = lastSeen(d), w = Math.max(0, Number(val(d, 'measure_power')) || 0);
-        items.push({ lv: d.available === false ? 'bad' : seen && Date.now() - seen > 30 * 60000 ? 'warn' : seen ? 'ok' : 'unk', n: d.name || 'Solceller', s: d.available === false ? 'Ej nåbar' + (d.unavailableMessage ? ': ' + d.unavailableMessage : '') : W(w) + (w > 20 ? ' · producerar' : ''), at: seen }); });
+        // Solcellerna kan vara tysta hela natten – avvikelse först efter ett helt dygn utan värden
+        items.push({ lv: d.available === false ? 'bad' : seen && Date.now() - seen > 24 * 3600e3 ? 'warn' : 'ok', n: d.name || 'Solceller', s: d.available === false ? 'Ej nåbar' + (d.unavailableMessage ? ': ' + d.unavailableMessage : '') : W(w) + (w > 20 ? ' · producerar' : ''), at: seen }); });
       devices.filter((d) => d.type === 'evcharger').forEach((d) => { const seen = lastSeen(d), sol = String(varVal('AI Solladdning status') || '');
-        items.push({ lv: d.available === false || /^FEL/.test(sol) ? 'bad' : seen && Date.now() - seen > 60 * 60000 ? 'warn' : seen ? 'ok' : 'unk', n: d.name || 'Laddbox', s: d.available === false ? 'Ej nåbar' : ($('evSt') ? $('evSt').textContent : '') || '–', sub: sol ? 'Solladdning: ' + sol : '', at: seen }); });
+        // Laddboxen skickar inga värden när den vilar (ingen bil) – tystnad är normalt, bara otillgänglig eller FEL i solladdningen räknas (Ulf 2026-12-24)
+        items.push({ lv: d.available === false || /^FEL/.test(sol) ? 'bad' : 'ok', n: d.name || 'Laddbox', s: d.available === false ? 'Ej nåbar' : ($('evSt') ? $('evSt').textContent : '') || '–', sub: sol ? 'Solladdning: ' + sol : '', at: seen }); });
       if (items.length) add('Solceller och laddbox', items); }
     // Robotar (en per namn, Roborock-enheten först – samma som robotväljaren)
     { const all = devices.filter((d) => d.type === 'vacuumcleaner'), seenN = new Set(), items = [];
