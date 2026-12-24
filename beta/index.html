@@ -8,7 +8,7 @@
 <meta name="description" content="Belysning, temperatur, energi och städning från Homey Pro.">
 <meta name="theme-color" content="#F2F5F8" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#080F16" media="(prefers-color-scheme: dark)">
-<meta name="app-version" content="2.0-beta.5">
+<meta name="app-version" content="2.0-beta.6">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -2647,7 +2647,7 @@ details.info b{color:var(--fg)}
   function flowSummary(ok, g, s, b, e) {
     const say = $('flowSay'), src = $('flowSrc'); if (!say || !src) return;
     say.hidden = !ok; src.hidden = !ok; if (!ok) return;
-    const S2 = [['Sol', s, 'var(--sun)'], ['Batteri', Math.max(0, b), 'var(--battc,var(--batt))'], ['Nät', Math.max(0, g), 'var(--gridc,var(--grid))']].filter((x) => x[1] > 50);
+    const S2 = [['Sol', s, 'var(--sun)'], ['Batteri', Math.max(0, b), 'var(--batt)'], ['Nät', Math.max(0, g), 'var(--gridc,var(--grid))']].filter((x) => x[1] > 50);
     const tot = S2.reduce((a, x) => a + x[1], 0) || 1;
     const out = [];
     if (g < -50) out.push('säljer ' + W(-g) + ' till nätet');
