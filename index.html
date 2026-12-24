@@ -190,6 +190,33 @@ input[type=range]::-moz-range-thumb{width:24px;height:24px;border-radius:50%;bac
 .lgh+.lamp{border-top:0}
 .lgo.tand{color:var(--ok)}
 .lgo{background:none;border:0;font:inherit;font-size:13px;font-weight:600;color:var(--price);padding:8px 0 8px 12px;min-height:36px;cursor:pointer}
+/* 2.0 steg 1 (2026-12-24): namnet på egen rad, separat tunt reglage under, procent till höger. Reglaget visas bara när en dimbar lampa är tänd. */
+.lamp{align-items:start;padding:10px 12px}
+.lamp .bulb{margin-top:2px}
+.lamp>.sw{margin-top:2px}
+.lmain{min-width:0;display:flex;flex-direction:column;justify-content:center;min-height:36px}
+.lhead{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.lhead .ln{min-width:0;font-size:15px;font-weight:600;line-height:1.25;overflow-wrap:break-word;hyphens:manual;-webkit-hyphens:manual;text-wrap:balance}
+.lhead .lp{flex:none;font-size:13px;font-weight:600;color:var(--muted);white-space:nowrap}
+.lamp.on .lhead .lp{color:var(--fg)}
+.lamp:not(.on) .ln{color:var(--muted)}
+.dsl{position:relative;height:30px;margin:2px 0 -6px;touch-action:pan-y;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;cursor:ew-resize}
+.dsl::before{content:"";position:absolute;left:0;right:0;top:13px;height:4px;border-radius:2px;background:var(--line)}
+.dsl .f{position:absolute;left:0;top:13px;height:4px;border-radius:2px;display:block}
+.dsl .th{position:absolute;top:5px;width:20px;height:20px;margin-left:-10px;border-radius:50%;background:var(--knob);box-shadow:0 1px 4px var(--shadow),0 0 0 1px var(--line);display:block;transition:transform .15s}
+.dsl.drag .th{transform:scale(1.15)}
+.dsl:focus-visible{outline:2px solid var(--ok);outline-offset:2px;border-radius:8px}
+.lgh{padding:4px 6px 4px 4px;gap:6px}
+.lgt{flex:1;min-width:0;display:flex;align-items:center;gap:8px;background:none;border:0;font:inherit;font-size:14px;font-weight:700;color:var(--fg);padding:8px 6px;min-height:40px;cursor:pointer;text-align:left}
+.lgt .chev{flex:none;width:16px;height:16px;color:var(--muted);transition:transform .2s}
+.lgt[aria-expanded="false"] .chev{transform:rotate(-90deg)}
+.lgt .rn{min-width:0;overflow-wrap:break-word}
+.lgt .rc{flex:none;font-size:12px;font-weight:600;color:var(--muted);padding:2px 8px;border-radius:10px;background:var(--sub)}
+.lgt .rc.lit{color:#633806;background:var(--amber-soft)}
+:root[data-theme=dark] .lgt .rc.lit{color:#F4C65A}
+@media (prefers-color-scheme: dark){:root:not([data-theme=light]) .lgt .rc.lit{color:#F4C65A}}
+.lgb[hidden]{display:none}
+.card>.lgh:not(:first-child){border-top:1px solid var(--sub)}
 .ln{min-width:0}
 .ln .name{font-weight:700;font-size:16px;overflow-wrap:break-word;word-break:normal;hyphens:manual;-webkit-hyphens:manual;text-wrap:balance}
 .ln .st{font-size:13px;color:var(--muted)}
@@ -1299,11 +1326,12 @@ div.house.night img.fl.on{opacity:.9}
     } else { const m = dimColor(p).match(/\d+/g).map(Number); rgb = m; }
     return { bg: 'rgb(' + rgb.join(',') + ')', fg: lum(rgb) < 0.28 ? '#fff' : '#412402', icon: lum(rgb) < 0.28 ? '#fff' : '#633806' };
   }
+  // 2.0 (2026-12-24): reglaget är ett tunt spår med ett runt handtag; procenten står i radens rubrik (.lp), inte på staplen.
   function setTrack(tr, p, d) {
-    const f = tr.querySelector('.f'), t2 = tr.querySelector('.tx.on'), tn = lampTone(d, p);
-    f.style.width = p + '%'; f.style.background = tn.bg; t2.style.color = tn.fg;
-    t2.style.clipPath = 'inset(0 ' + (100 - p) + '% 0 0)';
-    tr.querySelectorAll('.tp').forEach((e) => { e.textContent = p + ' %'; });
+    const f = tr.querySelector('.f'), th = tr.querySelector('.th');
+    f.style.width = p + '%'; f.style.background = lampTone(d, Math.max(p, 70)).bg;   // staplen alltid tydlig – längden visar ljusstyrkan
+    if (th) th.style.left = 'calc(10px + (100% - 20px) * ' + (p / 100) + ')';
+    const row = tr.closest('.lamp'); if (row) row.querySelectorAll('.lp').forEach((e) => { e.textContent = p + ' %'; });
   }
   // Lampsymbolen får samma färg som staplen (följer ljusstyrkan); lampor utan dimning lyser som vid 100 % när de är på.
   function setBulb(b, p, d) { const tn = lampTone(d, p); b.style.background = tn.bg; b.style.color = tn.icon; }
@@ -1351,17 +1379,20 @@ div.house.night img.fl.on{opacity:.9}
     const arm = () => { dimDrag = true; clearTimeout(dimT); dimT = setTimeout(() => { dimDrag = false; }, 4000); };   // säkerhetsventil om släpp-händelsen uteblir
     const send = () => setCaps({ [d.id]: { dim: cur / 100, onoff: true } }, 'Dimringen');
     const apply = (v) => { cur = Math.max(1, Math.min(100, Math.round(v))); setTrack(tr, cur, d); setBulb(b, cur, d); tr.setAttribute('aria-valuenow', String(cur)); tr.setAttribute('aria-valuetext', cur + ' procent'); };
-    const fromX = (x) => { const r = tr.getBoundingClientRect(); return ((x - r.left) / r.width) * 100; };
-    const end = () => { if (!down) return; down = false; clearTimeout(thr[d.id] && thr[d.id].timer); send(); clearTimeout(dimT); setTimeout(() => { dimDrag = false; }, 300); };
-    tr.addEventListener('pointerdown', (e) => { down = true; arm(); try { tr.setPointerCapture(e.pointerId); } catch (x) {} apply(fromX(e.clientX)); throttled(d.id, send, 250); });
+    const fromX = (x) => { const r = tr.getBoundingClientRect(); return ((x - r.left - 10) / Math.max(1, r.width - 20)) * 100; };
+    const end = () => { if (!down) return; down = false; tr.classList.remove('drag'); clearTimeout(thr[d.id] && thr[d.id].timer); send(); clearTimeout(dimT); setTimeout(() => { dimDrag = false; }, 300); };
+    tr.addEventListener('pointerdown', (e) => { down = true; tr.classList.add('drag'); arm(); try { tr.setPointerCapture(e.pointerId); } catch (x) {} apply(fromX(e.clientX)); throttled(d.id, send, 250); });
     tr.addEventListener('pointermove', (e) => { if (!down) return; arm(); apply(fromX(e.clientX)); throttled(d.id, send, 250); });
     tr.addEventListener('pointerup', end);
-    tr.addEventListener('pointercancel', () => { if (!down) return; down = false; clearTimeout(thr[d.id] && thr[d.id].timer); clearTimeout(dimT); apply(p0); dimDrag = false; renderLights(); });   // sidan scrollades: ångra
+    tr.addEventListener('pointercancel', () => { if (!down) return; down = false; tr.classList.remove('drag'); clearTimeout(thr[d.id] && thr[d.id].timer); clearTimeout(dimT); apply(p0); dimDrag = false; renderLights(); });   // sidan scrollades: ångra
     tr.addEventListener('keydown', (e) => {
       const st = e.key === 'ArrowRight' || e.key === 'ArrowUp' ? 5 : e.key === 'ArrowLeft' || e.key === 'ArrowDown' ? -5 : 0;
       if (!st) return; e.preventDefault(); arm(); apply(cur + st); throttled(d.id, send, 250); clearTimeout(dimT); dimT = setTimeout(() => { dimDrag = false; }, 600);
     });
   }
+  const roomOpen = (key, dflt) => { try { const v = localStorage.getItem(key); if (v === '1') return true; if (v === '0') return false; } catch (e) {} return dflt; };
+  const chevSvg = () => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 0 16 16'); s.setAttribute('class', 'chev'); s.setAttribute('aria-hidden', 'true');
+    const pth = document.createElementNS('http://www.w3.org/2000/svg', 'path'); pth.setAttribute('d', 'M4 6l4 4 4-4'); pth.setAttribute('fill', 'none'); pth.setAttribute('stroke', 'currentColor'); pth.setAttribute('stroke-width', '1.8'); pth.setAttribute('stroke-linecap', 'round'); pth.setAttribute('stroke-linejoin', 'round'); s.append(pth); return s; };
   function lampRow(d) {
     const on = val(d, 'onoff') === true, dimmable = has(d, 'dim');
     const row = mk('div', 'lamp' + (on ? ' on' : ''));
@@ -1373,21 +1404,21 @@ div.house.night img.fl.on{opacity:.9}
       b.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); colorSheet(d.id); } });
     }
     const name = String(d.name).trim().replace(/ (\S{1,3})$/, '\u00a0$1');
-    let tr;
+    // 2.0 steg 1 (2026-12-24): namn och procent på en rad, reglaget separat under (bara för tänd dimbar lampa) – texten delas inte längre av staplen.
+    const main = mk('div', 'lmain'), head = mk('div', 'lhead');
+    head.append(mk('span', 'ln', name), mk('span', 'lp num', !on ? 'Av' : dimmable ? pct(val(d, 'dim')) + ' %' : 'På'));
+    main.append(head);
+    row.append(b, main);
     if (dimmable && on) {
       const p = pct(val(d, 'dim'));
-      tr = mk('div', 'dtrack dim'); tr.tabIndex = 0; tr.setAttribute('role', 'slider'); tr.setAttribute('aria-label', 'Ljusstyrka ' + d.name);
+      const tr = mk('div', 'dsl dim'); tr.tabIndex = 0; tr.setAttribute('role', 'slider'); tr.setAttribute('aria-label', 'Ljusstyrka ' + d.name);
       tr.setAttribute('aria-valuemin', '1'); tr.setAttribute('aria-valuemax', '100'); tr.setAttribute('aria-valuenow', String(p)); tr.setAttribute('aria-valuetext', p + ' procent');
-      const t1 = mk('span', 'tx'), t2 = mk('span', 'tx on'); t2.setAttribute('aria-hidden', 'true');
-      [t1, t2].forEach((t) => t.append(mk('span', 'tn', name), mk('span', 'tp num', p + ' %')));
-      tr.append(mk('i', 'f'), t1, t2); setTrack(tr, p, d);
+      tr.append(mk('i', 'f'), mk('i', 'th'));
+      main.append(tr); setTrack(tr, p, d);
       dimBar(tr, d, b, p);
-    } else {
-      tr = mk('div', 'dtrack plain' + (on ? '' : ' offl'));
-      const t = mk('span', 'tx'); t.append(mk('span', 'tn', name), mk('span', 'tp num', on ? 'På' : 'Av')); tr.append(t);
     }
     if (on) setBulb(b, dimmable ? pct(val(d, 'dim')) : 100, d);
-    row.append(b, tr, sw(on, (on ? 'Släck ' : 'Tänd ') + d.name, () => setCaps({ [d.id]: { onoff: !on } }, on ? 'Släckningen' : 'Tändningen')));
+    row.append(sw(on, (on ? 'Släck ' : 'Tänd ') + d.name, () => setCaps({ [d.id]: { onoff: !on } }, on ? 'Släckningen' : 'Tändningen')));
     return row;
   }
   // Ny design 2026-11: "Tänt nu" överst, rummen som rutor och ett blad per rum med alla dess lampor.
@@ -1451,8 +1482,14 @@ div.house.night img.fl.on{opacity:.9}
             const h = mk('div', 'lgh'), ob = mk('button', 'lgo' + (litDs.length ? '' : ' tand'), litDs.length ? 'Släck rum' : 'Tänd rum'); ob.type = 'button';
             ob.setAttribute('aria-label', (litDs.length ? 'Släck alla lampor i ' : 'Tänd alla lampor i ') + r);
             ob.addEventListener('click', () => setCaps(Object.fromEntries((litDs.length ? litDs : ds).map((x) => [x.id, { onoff: !litDs.length }])), litDs.length ? 'Släckningen' : 'Tändningen'));
-            h.append(mk('span', '', r), ob); card.append(h);
-            ds.forEach((d) => card.append(lampRow(d)));
+            // 2.0 steg 1: hopfällbara rum. Öppet som standard när något lyser i rummet, annars stängt; ett eget val (tryck på rubriken) sparas per rum i webbläsaren.
+            const key = 'lroom:' + f + '/' + r, open = roomOpen(key, litDs.length > 0);
+            const tg = mk('button', 'lgt'); tg.type = 'button'; tg.setAttribute('aria-expanded', String(open));
+            tg.append(chevSvg(), mk('span', 'rn', r), mk('span', 'rc num' + (litDs.length ? ' lit' : ''), litDs.length + ' av ' + ds.length));
+            const bd = mk('div', 'lgb'); bd.hidden = !open;
+            tg.addEventListener('click', () => { const o = tg.getAttribute('aria-expanded') !== 'true'; tg.setAttribute('aria-expanded', String(o)); bd.hidden = !o; try { localStorage.setItem(key, o ? '1' : '0'); } catch (e) {} });
+            h.append(tg, ob); card.append(h, bd);
+            ds.forEach((d) => bd.append(lampRow(d)));
           });
           frag.append(card);
         });
@@ -3432,7 +3469,7 @@ div.house.night img.fl.on{opacity:.9}
   const myVer = (document.querySelector('meta[name=app-version]') || {}).content || '';
   async function checkVersion() {
     try {
-      const t = await (await fetch('index.html?check=' + Date.now(), { cache: 'no-store' })).text();
+      const t = await (await fetch(location.pathname.replace(/[^/]*$/, '') + 'index.html?check=' + Date.now(), { cache: 'no-store' })).text();
       const m = t.match(/name="app-version" content="([^"]+)"/);
       if (m && m[1] !== myVer) {
         const b = $('upd'); b.hidden = false; b.replaceChildren(document.createTextNode('Ny version av appen finns. '));
