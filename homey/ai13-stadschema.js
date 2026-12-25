@@ -9,6 +9,23 @@ const now = new Date(new Date().toLocaleString('en-US', { timeZone: 'Europe/Stoc
 const p2 = (n) => String(n).padStart(2, '0');
 const hhmm = p2(now.getHours()) + ':' + p2(now.getMinutes()), dow = now.getDay();
 const stamp = now.toDateString() + ' ' + hhmm;
+// === KONFIG (husspecifikt) === Ledighet (Ulf 2026-12-25): t.o.m. LEDIG_TILL startar inga scheman före LEDIG_TIDIGAST.
+// Dagens tidiga starter för en robot flyttas lika mycket, så att ordning och mellanrum behålls (fre 07:00 + 08:05 → 08:30 + 09:35).
+const LEDIG_TILL = '2027-01-03', LEDIG_TIDIGAST = '08:30';
+const ymdNow = now.getFullYear() + '-' + p2(now.getMonth() + 1) + '-' + p2(now.getDate());
+const toMin = (t) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+const fromMin = (m) => p2(Math.floor(m / 60)) + ':' + p2(m % 60);
+const effTimes = {};
+for (const [devId, list] of Object.entries(S)) {
+  const today = (list || []).filter((e) => e && e.on && (e.days || []).includes(dow) && /^\d\d:\d\d$/.test(e.time || ''));
+  const map = {}; today.forEach((e) => { map[e.id] = e.time; });
+  if (ymdNow <= LEDIG_TILL && today.length) {
+    const lim = toMin(LEDIG_TIDIGAST), first = Math.min(...today.map((e) => toMin(e.time)));
+    if (first < lim) today.forEach((e) => { if (toMin(e.time) < lim) map[e.id] = fromMin(Math.min(toMin(e.time) + lim - first, 1439)); });
+  }
+  effTimes[devId] = map;
+}
+const tOf = (devId, e) => (effTimes[devId] && effTimes[devId][e.id]) || e.time;
 // Paus utan setTimeout (finns inte i HomeyScript, gav "FEL setTimeout is not defined" 2026-11-06 09:30):
 // HomeyScripts inbyggda wait() om den finns, annars korta enhetsanrop tills tiden gått.
 const pause = async (ms, devId) => {
@@ -23,7 +40,7 @@ const note = (txt) => { logLines.push(p2(now.getDate()) + '/' + p2(now.getMonth(
 // 1. Lägg scheman som ska starta nu i kön (ett jobb per schema, med alla rum)
 for (const [devId, list] of Object.entries(S)) {
   for (const e of list || []) {
-    if (!e || !e.on || e.time !== hhmm || !(e.days || []).includes(dow)) continue;
+    if (!e || !e.on || tOf(devId, e) !== hhmm || !(e.days || []).includes(dow)) continue;
     const k = 'stad_' + devId + '_' + e.id;
     if (global.get(k) === stamp) continue;
     global.set(k, stamp);
@@ -82,6 +99,16 @@ for (const devId of Object.keys(S)) {
       vf.sent = true; vf.at = Date.now();
       global.set('stadver_' + devId, JSON.stringify(vf));
       global.set('stadlast_' + devId, String(Date.now()));
+      // 2026-12-20: efter omstart av Roborock Cloud kör roboten ibland sitt eget läge (Saros 19–20/12: läge 1 / vattenflöde 225 i stället för 0 / 200).
+      // Läge, sugkraft, vattenflöde och rutt sätts därför om före omsändningen, och kontrollen 1b följer upp i 10 min.
+      const wantR = vf.want || {};
+      for (const [cap, wv] of Object.entries(wantR)) {
+        if (c[cap] && String(c[cap].value) !== String(wv)) {
+          await Homey.devices.setCapabilityValue({ deviceId: devId, capabilityId: cap, value: wv });
+          await pause(2000, devId);
+        }
+      }
+      if (Object.keys(wantR).length) global.set('stadchk_' + devId, JSON.stringify({ at: Date.now(), want: wantR, n: 0 }));
       await Homey.flow.runFlowCardAction({ id: 'homey:device:' + devId + ':' + vf.card, args: vf.args });
       note(d.name.trim() + ': skickade starten igen efter omstart');
       continue;
@@ -107,6 +134,32 @@ for (const devId of Object.keys(S)) {
       await push(d.name.trim() + ' startade inte enligt schemat, inte heller efter omstart av Roborock Cloud. Kolla roboten i Roborock-appen.');
     }
   } catch (err) { note('Startkontroll: FEL ' + (err && err.message)); global.set('stadver_' + devId, ''); }
+}
+// 1d. Förstart (2026-12-20): Roborock Cloud tappar ibland första startkommandot (Saros 10/12, 12/12, 16/12, 19/12, 20/12: kortet svarar OK, roboten står kvar
+//     tills appen startats om, ca 13 min försenad). Appen startas därför om PRE_MIN min före dagens första schemalagda start för varje robot
+//     (en gång per tidpunkt, inte medan en robot städar). Utfallet loggas i AI Städlogg så vi ser om det hjälper.
+const PRE_MIN = 3;
+{
+  const nm = now.getHours() * 60 + now.getMinutes();
+  for (const [devId, list] of Object.entries(S)) {
+    const tms = (list || []).filter((e) => e && e.on && (e.days || []).includes(dow) && /^\d\d:\d\d$/.test(e.time || ''))
+      .map((e) => toMin(tOf(devId, e)));
+    if (!tms.length || nm !== Math.min(...tms) - PRE_MIN) continue;
+    const pk = 'stadpre_' + now.toDateString() + '_' + nm;
+    if (global.get(pk)) continue;
+    global.set(pk, '1');
+    try {
+      let anyBusy = false;
+      for (const id2 of Object.keys(S)) {
+        const d2 = await Homey.devices.getDevice({ id: id2 });
+        const ic = d2.capabilitiesObj && d2.capabilitiesObj.is_cleaning;
+        if (ic && ic.value === true) anyBusy = true;
+      }
+      if (anyBusy) { note('Förstart: hoppade över omstart av Roborock Cloud, en robot städar'); continue; }
+      await Homey.flow.runFlowCardAction({ id: 'homey:manager:apps:restart_app', args: { app: ROBO_APP } });
+      note('Förstart: startade om Roborock Cloud ' + PRE_MIN + ' min före första starten');
+    } catch (e) { note('Förstart: FEL ' + (e && e.message)); }
+  }
 }
 // 2. Starta nästa jobb när roboten är ledig. Roborock-appen uppdaterar status ungefär var 5:e minut,
 //    därför minst 15 min mellan två starter så ett pågående jobb aldrig avbryts av gammal status.
@@ -143,7 +196,7 @@ for (const devId of Object.keys(S)) {
     }
     const want = {}; for (const [cap, value] of [['clean_mode', s.mode], ['suction_power', s.suction], ['scrub_intensity', s.scrub], ['mop_route', s.route]]) if (value != null && c[cap]) want[cap] = value;
     if (Object.keys(want).length) global.set('stadchk_' + devId, JSON.stringify({ at: Date.now(), want, n: 0 }));
-    global.set('stadver_' + devId, JSON.stringify({ at: Date.now(), card, args, n: 0, ct0: val('clean_time'), ca0: val('clean_area') }));
+    global.set('stadver_' + devId, JSON.stringify({ at: Date.now(), card, args, n: 0, ct0: val('clean_time'), ca0: val('clean_area'), want }));
     started++;
   } catch (err) { note(d.name.trim() + ': FEL ' + (err && err.message)); }
 }
