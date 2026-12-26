@@ -8,7 +8,7 @@
 // Skriver "AI Solladdning status" (text) som appen visar i laddbox-kortet.
 
 // === KONFIG (husspecifikt) ===
-const CHARGER = '7a0e129f-ec95-4faf-8fc9-9142c056590b'; // Easee "Laddbox"
+const CHARGER = '7b3c993a-c379-45f3-8d25-6644f0ed68f7'; // Easee "Laddbox"  // ny enhet 2026-12-26 (gamla 7a0e129f-… togs bort: Easee-appen fick inga realtidsvärden)
 const GRID = '2b5aab67-5453-47c7-91eb-3807ecd28135';    // Tibber Pulse "Elmätare" (negativ = export)
 const SOLAR = '51de5b89-b274-49fa-af84-6e131cffd533';   // "Solceller"
 const BATTERY = 'bb92dcb1-6a8b-4ce3-ad55-57eec631ec8c'; // Homevolt
