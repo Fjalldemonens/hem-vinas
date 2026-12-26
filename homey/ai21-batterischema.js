@@ -34,6 +34,9 @@ const IDLE_W = 30;           // tomgångsförlust W (laddnivån sjunker ca 0,23 
 const SUN_W = 150;           // timme räknas som soltimme om snittet av solcellernas effekt (AI Energilogg) är minst så här
 const EMS_URL = 'http://192.168.1.168/ems.json';   // Homevolts lokala sida (modulläge per batterimodul), tomt = bara Homeys laddnivå
 const SUN_KEEP = 0.75;       // vila → egen i soltimme om priset är minst 75 % av högsta priset i senare egen-timmar (2026-12-04)
+const STORE = true;          // 2026-12-26 (Ulf): ladda billig energi och spara den till kommande dyrare dygn, inte bara inom dygnet
+const REF_DAYS = 7;          // referenspris = snittpriset (alla timmar) de senaste REF_DAYS dygnen i AI Energilogg (imp, öre)
+const REF_FRAC = 0.8;        // lagra bara när kostnaden per lagrad kWh (pris / ETA + WEAR) är högst 80 % av referenspriset
 // === SLUT KONFIG ===
 
 const ARG = (typeof args !== 'undefined' && args && args[0]) ? String(args[0]) : '';
@@ -111,10 +114,14 @@ const ch = new Array(24).fill(0), dis = new Array(24).fill(0);
 const lvl = () => { const s = []; let e = e0; for (let h = 0; h < 24; h++) { e += ch[h] * ETA - dis[h]; s[h] = e; } return s; }; // energi i batteriet efter timme h (start = e0)
 const byPrice = [...Array(24).keys()].sort((a, b) => price[b] - price[a]);
 const pMin = Math.min(...price);
+// 2026-12-26: c0 = vad energin i batteriet kostat per lagrad kWh (öre). Den används bara när priset är minst c0 + WEAR,
+// annars sparas den (vila) till ett dyrare dygn. Saknas c0 gäller som förut: dygnets lägsta pris + WEAR.
+const c0s = old && old.d === now.d && Number.isFinite(Number(old.c0)) ? Number(old.c0) : null;
+const useMin = Math.max(pMin, c0s === null ? -Infinity : c0s) + WEAR;
 let free = e0;
 for (const d of byPrice) {
   if (free < STEP / 2) break;
-  if (price[d] <= pMin + WEAR) break;   // inte värt mer än att ladda om billigt
+  if (price[d] <= useMin) break;   // inte värt: billigare att ladda om, eller under vad energin kostat
   const take = Math.min(Math.min(load[d], P_DIS) / 1000, free);
   dis[d] += take; free -= take;
 }
@@ -136,6 +143,30 @@ for (const d of byPrice) {
   }
 }
 
+// 2026-12-26 Lagring: billiga timmar laddas även utan dyr timme samma dygn, när priset (per lagrad kWh, inkl. förluster)
+// + WEAR ligger under referenspriset – energin sparas (vila) och används när ett kommande dygn har dyrare timmar.
+let ref = null; const chS = new Array(24).fill(0);
+{
+  const tops = elog.filter((x) => x.d < tm.d && Array.isArray(x.imp)).slice(0, REF_DAYS)
+    .map((x) => x.imp.filter(Number.isFinite)).filter((v) => v.length >= 20)
+    .map((v) => v.reduce((a, b) => a + b, 0) / v.length);
+  if (tops.length >= 3) ref = tops.reduce((a, b) => a + b, 0) / tops.length;
+}
+if (STORE && ref !== null) {
+  for (const c of [...Array(24).keys()].sort((a, b) => price[a] - price[b])) {
+    if (price[c] / ETA + WEAR > REF_FRAC * ref) break;
+    if (dis[c] > 0) continue;
+    while (ch[c] + STEP / ETA <= P_CH / 1000 + 1e-9) {
+      ch[c] += STEP / ETA; chS[c] += STEP / ETA;
+      if (Math.max(...lvl()) > CAP_KWH + 1e-9) { ch[c] -= STEP / ETA; chS[c] -= STEP / ETA; break; }
+    }
+  }
+}
+// c0 för energin som finns kvar vid dygnets slut (genomsnittlig kostnad per lagrad kWh)
+const inE = e0 + ch.reduce((a, b) => a + b, 0) * ETA;
+const inCost = e0 * (c0s === null ? pMin / ETA : c0s) + ch.reduce((s, v, h) => s + v * price[h], 0);
+const c0 = inE > 0.05 ? Math.round(inCost / inE) : null;
+
 // Timmar → block
 const hh = (h) => String(h).padStart(2, '0') + ':00';
 const hours = [];
@@ -153,6 +184,8 @@ const sunH = [];
 for (let h = 0; h < 24; h++) {
   if (hours[h].m !== 'vila' || solAvg[h] < SUN_W) continue;
   const later = hours.map((x, i) => (i > h && x.m === 'egen' ? price[i] : null)).filter((x) => x !== null);
+  const stored = lvl()[h] > 0.2;   // 2026-12-26: lagrad energi ska inte gå åt i en soltimme till lägre pris än den kostat
+  if (stored && c0 !== null && price[h] < c0 + WEAR) continue;
   if (!later.length || price[h] >= SUN_KEEP * Math.max(...later)) { hours[h] = { m: 'egen', w: 0 }; sunH.push(h); }
 }
 const blocks = [];
@@ -161,7 +194,8 @@ for (let h = 0; h < 24; h++) {
   if (b && b.m === x.m && b.w === x.w) b.t = h + 1; else blocks.push({ m: x.m, w: x.w, f: h, t: h + 1 });
 }
 const kwh = Math.round(ch.reduce((a, b) => a + b, 0) * 10) / 10;
-const spar = Math.round(dis.reduce((s, v, h) => s + (v - dis0[h]) * price[h], 0) - ch.reduce((s, v, h) => s + v * price[h], 0)) / 100;
+const spar = Math.round(dis.reduce((s, v, h) => s + (v - dis0[h]) * price[h], 0) - ch.reduce((s, v, h) => s + (v - chS[h]) * price[h], 0)) / 100;   // lagringen räknas inte (nyttan kommer senare dygn)
+const lager = Math.round(chS.reduce((a, b) => a + b, 0) * 10) / 10;
 
 // Skicka till batteriet
 const dmy = tm.d.split('-').reverse().join('-');
@@ -177,11 +211,11 @@ if (!DRY) {
     try { await wait(2000); } catch (e) {}
   }
 }
-const out = { u: Date.now(), d: tm.d, dry: DRY, blocks: blocks.map((b) => ({ f: hh(b.f), t: b.t === 24 ? '24:00' : hh(b.t), m: b.m, w: b.w })), kwh, spar, load, imp: price.map(Math.round), e0, e0src, mods: mods ? mods.map(({ n, s, soc, kwh }) => ({ n, s, soc, kwh })) : null, sun: sunH,
+const out = { u: Date.now(), d: tm.d, dry: DRY, blocks: blocks.map((b) => ({ f: hh(b.f), t: b.t === 24 ? '24:00' : hh(b.t), m: b.m, w: b.w })), kwh, spar, load, imp: price.map(Math.round), e0, e0src, mods: mods ? mods.map(({ n, s, soc, kwh }) => ({ n, s, soc, kwh })) : null, sun: sunH, c0, ref: ref === null ? null : Math.round(ref), lager,
   // 2026-12-24 (Hem Vinäs 2.0, Ulfs ok): dagens plan sparas kvar i prev, så att appen kan visa den i elprisgrafen även efter kl 13
   // (omkörning med force samma dag: old är redan morgondagens plan – behåll dess prev)
   prev: old && old.d === now.d && Array.isArray(old.blocks) ? (({ prev, ...r }) => r)(old) : old && old.d === tm.d ? (old.prev || null) : null };
 await Homey.logic.updateVariable({ id: vPlan.id, variable: { value: JSON.stringify(out) } });
 const txt = out.blocks.map((b) => `${b.f}–${b.t} ${b.m}${b.m === 'ladda' ? ' ' + b.w + ' W' : ''}`).join(', ');
-console.log((DRY ? 'TEST ' : '') + tm.d + ': ' + txt + (sunH.length ? ` · soltimmar egen ${sunH.join(',')}` : '') + ` · kvar vid midnatt ca ${e0} kWh (${e0src}${mods ? ': ' + mods.map((m) => m.n + ' ' + m.s + ' ' + m.soc + ' %').join(', ') : ''}) · laddar ${kwh} kWh · ca ${spar} kr`);
+console.log((DRY ? 'TEST ' : '') + tm.d + ': ' + txt + (sunH.length ? ` · soltimmar egen ${sunH.join(',')}` : '') + ` · kvar vid midnatt ca ${e0} kWh (${e0src}${mods ? ': ' + mods.map((m) => m.n + ' ' + m.s + ' ' + m.soc + ' %').join(', ') : ''}) · laddar ${kwh} kWh (varav ${lager} lagras, ref ${ref === null ? '–' : Math.round(ref)} öre) · ca ${spar} kr`);
 return txt;
