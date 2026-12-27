@@ -18,7 +18,10 @@ const VAR = 'AI Energilogg';
 
 const all = Object.values(await Homey.devices.getDevices());
 const caps = (d) => d.capabilitiesObj || {};
-const grid = GRID ? all.find((d) => d.id === GRID) : (all.find((d) => caps(d)['meter_power.imported'] && caps(d).measure_power) || all.find((d) => /elmätare/i.test(d.name)));
+// 2026-12-27: namnet "Elmätare" först, och aldrig en stickpropp – sedan ca 7/12 tog skriptet en Shelly-plugg (kyl/disk/tvätt har
+// också meter_power.imported sedan 2026-11-27), så hus blev ≈ 0 och AI 21 räknade med för låg förbrukning. Samma regel som appens gridMeter().
+const isPlug = (d) => d.class === 'socket' || d.virtualClass === 'socket';
+const grid = GRID ? all.find((d) => d.id === GRID) : (all.find((d) => /^elmätare$/i.test(String(d.name).trim())) || all.find((d) => caps(d)['meter_power.imported'] && caps(d).measure_power && !isPlug(d)) || all.find((d) => /elmätare/i.test(d.name)));
 const batt = BATTERY ? all.find((d) => d.id === BATTERY) : all.find((d) => (d.class === 'battery' || d.virtualClass === 'battery') && caps(d).measure_battery && !caps(d).charging_target_level);
 const sols = all.filter((d) => d.class === 'solarpanel' || d.virtualClass === 'solarpanel');
 const evs = all.filter((d) => (d.class === 'evcharger' || d.virtualClass === 'evcharger') && caps(d).measure_power);
@@ -28,11 +31,15 @@ const parts = (ms) => {
   return { d: p.year + '-' + p.month + '-' + p.day, h: Number(p.hour) };
 };
 // Timsnitt per dygn för en enhet; provar capabilities i ordning. Returnerar {dag: [24]} eller null.
+// Engångsfix 2026-12-27: läs om de senaste 14 dygnen (Insights last14Days = timvärden) med rätt elmätare.
+const FIX = 'ai20fix1227';
+const BACKFILL = !global.get(FIX);
+const RES = BACKFILL ? ['last14Days', 'today'] : ['today', 'yesterday'];
 const hourly = async (dev, capList, dec) => {
   if (!dev) return null;
   for (const cap of capList) {
     const acc = {}; let cnt = 0;
-    for (const res of ['today', 'yesterday']) {
+    for (const res of RES) {
       let r; try { r = await Homey.insights.getLogEntries({ id: 'homey:device:' + dev.id + ':' + cap, resolution: res }); } catch (e) { continue; }
       for (const e of (r && (r.values || r.entries)) || []) {
         const v = Number(e.v); if (e.v === null || !Number.isFinite(v)) continue;
@@ -78,9 +85,10 @@ try {
   }
 } catch (e) { log('Elpriser: ' + e.message); }
 
-// Effekter för idag och igår
+// Effekter för idag och igår (vid engångsfixen alla dygn som Insights har)
 const today = parts(Date.now()).d, yest = parts(Date.now() - 86400000).d;
-for (const d of [today, yest]) {
+const redo = BACKFILL ? [...new Set(Object.keys(nat || {}).concat([today, yest]))] : [today, yest];
+for (const d of redo) {
   const o = day(d);
   const put = (k, m) => { if (m && m[d]) m[d].forEach((v, i) => { if (v !== null) o[k][i] = v; }); };
   put('nat', nat); put('sol', sol); put('bat', bat); put('ev', ev); put('soc', soc);
@@ -88,6 +96,14 @@ for (const d of [today, yest]) {
     if (o.nat[h] === null) continue;
     o.hus[h] = Math.round(o.nat[h] + (o.sol[h] || 0) - (o.bat[h] || 0) - (o.ev[h] || 0));
   }
+}
+if (BACKFILL) {
+  // Dygn med fel elmätare som Insights inte längre har timvärden för: hus okänt (null), så AI 21 inte räknar med dem.
+  const first = redo.filter((d) => nat && nat[d]).sort()[0];
+  for (const o of Object.values(byDay)) if (o.d >= '2026-12-07' && (!first || o.d < first)) { o.hus = new Array(24).fill(null); o.nat = new Array(24).fill(null); }
+  // 26/12 kväll: Easee-appen i Homey hade tappat molnet, så bilens laddning (ca 11 kW) syntes inte som laddbox → inte husets.
+  const o26 = byDay['2026-12-26']; if (o26) for (let h = 0; h < 24; h++) if (o26.hus[h] > 6000) o26.hus[h] = null;
+  global.set(FIX, String(Date.now()));
 }
 
 const out = { u: Date.now(), v: 1, days: Object.values(byDay).sort((a, b) => (a.d < b.d ? 1 : -1)).slice(0, MAX_DAYS) };
