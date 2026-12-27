@@ -23,7 +23,7 @@ const P_CH = 2500;           // max laddeffekt W. Huvudsäkring 3×20 A; bilen l
                              // (5-min-snitt) medan bil + batteri laddade – Easee + Tibber (Pulse) lastbalanserar bilen under 20 A
 const P_DIS = 6000;          // max urladdning W
 const ETA = 0.9;             // verkningsgrad tur och retur
-const WEAR = 5;              // öre/kWh i slitage – kräv minst så här mycket vinst
+const WEAR = 2;              // öre/kWh i slitage – kräv minst så här mycket vinst (5 → 2 öre 2026-12-27, Ulf: använd batteriet så mycket som möjligt, nytt batteri väntas)
 const DEF_LOAD = 1600;       // W om historik saknas
 const HIST_DAYS = 21;
 const TZ = 'Europe/Stockholm';
@@ -37,6 +37,10 @@ const SUN_KEEP = 0.75;       // vila → egen i soltimme om priset är minst 75 
 const STORE = true;          // 2026-12-26 (Ulf): ladda billig energi och spara den till kommande dyrare dygn, inte bara inom dygnet
 const REF_DAYS = 7;          // referenspris = snittpriset (alla timmar) de senaste REF_DAYS dygnen i AI Energilogg (imp, öre)
 const REF_FRAC = 0.8;        // lagra bara när kostnaden per lagrad kWh (pris / ETA + WEAR) är högst 80 % av referenspriset
+const PART_MIN = 0.5;        // egen-timme bara om planen täcker minst halva lasten (2026-12-27)
+const STORE_BAND = 10;       // ... och bara i dygnets billigaste timmar: högst så här många öre över dygnets lägsta pris (2026-12-27: planen för
+                             // 28/12 lagrade kl 13 för 100 öre mitt mellan egen-timmar à 102–113 och kl 20–24 för 88–102 öre, eftersom veckosnittet
+                             // 184 öre fick 100 öre att se billigt ut)
 // === SLUT KONFIG ===
 
 const ARG = (typeof args !== 'undefined' && args && args[0]) ? String(args[0]) : '';
@@ -143,6 +147,11 @@ for (const d of byPrice) {
   }
 }
 
+// 2026-12-27 Hela timmar: Homevolt i egenförbrukning tar hela husets last i timmen, oavsett vad planen räknade med. En timme
+// som bara fick en liten del (t.ex. sista resterna av e0) tömmer därför energi som behövs i en dyrare, senare timme
+// (28/12: kl 09 à 105 öre åt upp det som skulle räcka till kl 17–19 à 110–113). Timmar under PART_MIN av lasten blir vila.
+for (let h = 0; h < 24; h++) { const need = Math.min(load[h], P_DIS) / 1000; if (dis[h] > 0 && dis[h] < PART_MIN * need) { dis[h] = 0; dis0[h] = 0; } }
+
 // 2026-12-26 Lagring: billiga timmar laddas även utan dyr timme samma dygn, när priset (per lagrad kWh, inkl. förluster)
 // + WEAR ligger under referenspriset – energin sparas (vila) och används när ett kommande dygn har dyrare timmar.
 let ref = null; const chS = new Array(24).fill(0);
@@ -154,7 +163,7 @@ let ref = null; const chS = new Array(24).fill(0);
 }
 if (STORE && ref !== null) {
   for (const c of [...Array(24).keys()].sort((a, b) => price[a] - price[b])) {
-    if (price[c] / ETA + WEAR > REF_FRAC * ref) break;
+    if (price[c] / ETA + WEAR > REF_FRAC * ref || price[c] > pMin + STORE_BAND) break;
     if (dis[c] > 0) continue;
     while (ch[c] + STEP / ETA <= P_CH / 1000 + 1e-9) {
       ch[c] += STEP / ETA; chS[c] += STEP / ETA;
@@ -186,7 +195,12 @@ for (let h = 0; h < 24; h++) {
   const later = hours.map((x, i) => (i > h && x.m === 'egen' ? price[i] : null)).filter((x) => x !== null);
   const stored = lvl()[h] > 0.2;   // 2026-12-26: lagrad energi ska inte gå åt i en soltimme till lägre pris än den kostat
   if (stored && c0 !== null && price[h] < c0 + WEAR) continue;
-  if (!later.length || price[h] >= SUN_KEEP * Math.max(...later)) { hours[h] = { m: 'egen', w: 0 }; sunH.push(h); }
+  // 2026-12-27: egen i soltimmen tar husets last minus solen ur batteriet – bara om det finns marginal efter de senare
+  // egen-timmarna (lägsta energinivån från h och framåt), annars saknas energin i kvällstoppen (vintersol ≈ 200 W räcker inte).
+  const use = Math.max(0, load[h] - solAvg[h]) / 1000;
+  const spare = Math.min(...lvl().slice(h));
+  if (use > 0.05 && spare < use) continue;
+  if (!later.length || price[h] >= SUN_KEEP * Math.max(...later)) { hours[h] = { m: 'egen', w: 0 }; sunH.push(h); dis[h] += use; }
 }
 const blocks = [];
 for (let h = 0; h < 24; h++) {
