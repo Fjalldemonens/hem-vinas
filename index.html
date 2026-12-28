@@ -7,7 +7,7 @@
 <meta name="description" content="Belysning, temperatur, energi och städning från Homey Pro.">
 <meta name="theme-color" content="#F2F5F8" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#080F16" media="(prefers-color-scheme: dark)">
-<meta name="app-version" content="2026-12-28.1">
+<meta name="app-version" content="2026-12-28.2">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -1147,8 +1147,8 @@ details.info b{color:var(--fg)}
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
 
-<script src="config.js?v=2026-12-28.1"></script>
-<script src="homey.js?v=2026-12-28.1"></script>
+<script src="config.js?v=2026-12-28.2"></script>
+<script src="homey.js?v=2026-12-28.2"></script>
 <script>
 (() => {
   const S = 'Homey';
@@ -2395,6 +2395,7 @@ details.info b{color:var(--fg)}
   const kwhKr = (x) => f2.format(x.kwh) + ' kWh · ' + f2.format(x.kr) + ' kr';
   function renderApps() {
     const el = $('apps'); if (!el) return;
+    const SHOW_KYL = false;
     let A = null; try { A = JSON.parse(varVal('AI Förbrukning') || ''); } catch (e) {}
     if (!A || !A.u) { el.replaceChildren(mk('div', 'empty', vars.length ? 'Ingen förbrukningsdata än. Flödet AI 14 i Homey räknar varje minut.' : 'Hämtar förbrukning…')); return; }
     el.replaceChildren();
@@ -2402,7 +2403,8 @@ details.info b{color:var(--fg)}
     const month = (x) => x.month && [monName(x.month.m) + (x.month.from ? ' (från ' + dShort(x.month.from) + ')' : ''), kwhKr(x.month)];
     const prevMonth = (x) => x.prevMonth && [monName(x.prevMonth.m) + (x.prevMonth.from ? ' (från ' + dShort(x.prevMonth.from) + ')' : ''), kwhKr(x.prevMonth)];
     const block = (name, w, rows) => { const b = mk('div', 'kv num app'); kv(b, [[name, w > 0.5 ? 'nu ' + W(w) : 'vilar'], ...rows]); b.children[0].classList.add('ah'); b.children[1].classList.add('ah'); el.append(b); };
-    if (A.kyl) {
+    // 2026-12-28.2: kylskåpet visas inte – Ulf tog bort Shelly-pluggen (ville inte riskera att kylen slås av som diskmaskinens plugg 28/12)
+    if (SHOW_KYL && A.kyl) {
       const x = A.kyl;
       block(x.n || 'Kylskåp', live('kyl'), [
         x.yday && !x.yday.from ? ['Igår (' + dShort(x.yday.d) + ')', kwhKr(x.yday)] : ['Igår', 'första hela dygnet klart efter midnatt'],
