@@ -2361,7 +2361,7 @@ details.info b{color:var(--fg)}
   function planBox(plan, dayTxt, hasAct) {
     const box = mk('div', 'bplan');
     if (!plan) { box.append(mk('div', 'bph', 'Batteriplan ' + dayTxt), mk('div', 'fine', dayTxt === 'imorgon' ? 'Homey (AI 21) gör planen för imorgon när priserna kommit, normalt kl 13–14.' : 'Ingen sparad plan för idag. Från och med imorgon sparas även dagens plan.')); return box; }
-    const hrs = (m) => plan.blocks.filter((b) => b.m === m), span = (bs) => bs.map((b) => b.f.slice(0, 2) + '–' + b.t.slice(0, 2)).join(', ');
+    const hrs = (m) => plan.blocks.filter((b) => b.m === m), span = (bs) => { const r = []; bs.forEach((b) => { const l = r[r.length - 1]; if (l && l.t === b.f) l.t = b.t; else r.push({ f: b.f, t: b.t }); }); return r.map((b) => b.f.slice(0, 2) + '–' + b.t.slice(0, 2)).join(', '); }; // 2026-12-27.2: angränsande block slås ihop (01–02, 02–03, 03–04 → 01–04)
     const imp = Array.isArray(plan.imp) ? plan.imp : [], avgP = (bs) => { const v = []; bs.forEach((b) => { for (let h = parseInt(b.f, 10); h < parseInt(b.t, 10); h++) if (Number.isFinite(imp[h])) v.push(imp[h]); }); return v.length ? Math.round(v.reduce((a, c) => a + c, 0) / v.length) : null; };
     const L = hrs('ladda'), E = hrs('egen'), pl = avgP(L), pe = avgP(E);
     box.append(mk('div', 'bph', 'Batteriplan ' + dayTxt));
@@ -2485,7 +2485,7 @@ details.info b{color:var(--fg)}
     $('vEv').textContent = ev ? W(e) : '–';
     $('lBatt').textContent = 'BATTERI' + (batt && has(batt, 'measure_battery') ? ' · ' + f0.format(val(batt, 'measure_battery')) + ' %' : '');
     $('lEv').textContent = car && has(car, 'measure_battery') ? (String(car.name || 'Bil').split('/')[0].trim() || 'Bil').toUpperCase() + ' · ' + f0.format(val(car, 'measure_battery')) + ' %' : 'LADDBOX';
-    flowNode('nSun', !!sun && s > 50, 'sSun', !sun ? '' : s > 50 ? 'Producerar' : 'Ingen sol');
+    flowNode('nSun', !!sun && s > 20, 'sSun', !sun ? '' : s > 20 ? 'Producerar' : 'Ingen sol'); // 2026-12-27.2: 20 W som taket och Systemhälsan (förut 50 – kortet sa Ingen sol vid 29 W medan hälsan sa producerar)
     flowNode('nGrid', !!grid && Math.abs(g) > 50, 'sGrid', !grid ? '' : g > 50 ? 'Köper' : g < -50 ? 'Säljer' : 'Balans');
     flowNode('nEv', !!ev && e > 50, 'sEv', !ev ? '' : e > 50 ? 'Laddar' : 'Vilar');
     $('vHome').textContent = grid || sun ? W(home) : '–';
