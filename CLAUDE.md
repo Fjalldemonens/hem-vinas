@@ -129,4 +129,5 @@ Fakta om nya huset är planer per 2026-11-06 och bekräftas när enheterna finns
 ## Arbetssätt (för att spara användning)
 - Läs inte alla variabler/enheter i onödan – AI Elpriser och enhetslistan är stora.
 - Testa appändringar lokalt med Playwright och låtsasdata innan push.
+- **Kvalitetskontroll mot riktig data (2026-12-28):** hämta enheter (`list_devices` med capabilities), zoner och variabler via Homey-MCP, bygg en låtsas-HomeyClient av dem (`design/mock-real.js`, committas inte – ligger i `.git/info/exclude` liksom `qc.html` = index.html med mock-real i stället för homey.js), kör alla flikar, blad och Systemhälsan i Playwright och jämför texterna med rådata. Begränsning: MCP ger inte `lastUpdated`/`available`, så inaktuella värden syns inte i den kontrollen – titta i stället på `u` i AI-variablerna (hur färska flödena är). Första körningen: allt stämde utom solkortets tröskel och batteriplanens uppdelade block (rättat i 2026-12-28.1).
 - Vid ändring av HomeyScript: håll en lokal kopia, kontrollera syntax med node, skicka sedan hela flödet en gång.
