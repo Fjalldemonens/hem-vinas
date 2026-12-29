@@ -37,6 +37,12 @@ const SUN_KEEP = 0.75;       // vila → egen i soltimme om priset är minst 75 
 const STORE = true;          // 2026-12-26 (Ulf): ladda billig energi och spara den till kommande dyrare dygn, inte bara inom dygnet
 const REF_DAYS = 7;          // referenspris = snittpriset (alla timmar) de senaste REF_DAYS dygnen i AI Energilogg (imp, öre)
 const REF_FRAC = 0.8;        // lagra bara när kostnaden per lagrad kWh (pris / ETA + WEAR) är högst 80 % av referenspriset
+// 2026-12-29 Laddkurva (uppmätt i AI Batterihistorik 29/12, från tomt): Homevolt tog full effekt 2,5 kW tills ca 6,2 kWh var lagrat,
+// sedan ca 600 W, ca 240 W och stopp vid ca 7,4 kWh (ems energy_avail minus SOC_MIN) – oavsett beställd effekt. Laddnivån i %
+// hoppade samtidigt (62 → 75 % på en kvart vid 0,6 kW, 77 → 71 % utan flöde), så kurvan räknas i kWh, inte %.
+// [kWh lagrat över SOC_MIN, max W från den nivån]. Förut räknade planen med 2,5 kW till 10,6 kWh: beställt 11,8 kWh, fick 7,4 kWh.
+const TAPER = [[0, 2500], [6.2, 600], [6.6, 250], [7.4, 0]];
+const MIN_CH = 0.4;          // timmar där batteriet bara hinner ta < 0,4 kWh (svansen) används bara om de är bland dygnets billigaste
 const PART_MIN = 0.5;        // egen-timme bara om planen täcker minst halva lasten (2026-12-27)
 const STORE_BAND = 10;       // ... och bara i dygnets billigaste timmar: högst så här många öre över dygnets lägsta pris (2026-12-27: planen för
                              // 28/12 lagrade kl 13 för 100 öre mitt mellan egen-timmar à 102–113 och kl 20–24 för 88–102 öre, eftersom veckosnittet
@@ -114,6 +120,11 @@ if (mods || Number.isFinite(soc)) {
 // Greedy: först energin som redan finns (e0) i de dyraste timmarna, sedan dyraste timmen först
 // matchad mot billigaste tidigare timme med plats
 const STEP = 0.1;   // kWh
+// Laddkurvan: högsta effekt (kW) vid energinivån e (kWh över SOC_MIN), och hur mycket som går att ladda (kWh från nätet) på en timme från e
+const pAt = (e) => { let w = P_CH; for (const [lim, mw] of TAPER) if (e >= lim - 1e-9) w = Math.min(P_CH, mw); return w / 1000; };
+const maxCh = (e0h) => { let e = e0h, g = 0; for (let k = 0; k < 12; k++) { const p = pAt(e) / 12; g += p; e += p * ETA; } return g; };
+const before = (h) => (h === 0 ? e0 : lvl()[h - 1]);
+const tapOk = () => { for (let h = 0; h < 24; h++) if (ch[h] > 1e-9 && ch[h] > maxCh(Math.max(0, before(h))) + 1e-6) return false; return true; };
 const ch = new Array(24).fill(0), dis = new Array(24).fill(0);
 const lvl = () => { const s = []; let e = e0; for (let h = 0; h < 24; h++) { e += ch[h] * ETA - dis[h]; s[h] = e; } return s; }; // energi i batteriet efter timme h (start = e0)
 const byPrice = [...Array(24).keys()].sort((a, b) => price[b] - price[a]);
@@ -132,9 +143,12 @@ for (const d of byPrice) {
 const dis0 = dis.slice();   // urladdning ur e0 – räknas inte in i besparingen (energin är redan köpt)
 for (const d of byPrice) {
   const need = Math.min(load[d], P_DIS) / 1000;
+  const blocked = new Set();   // 2026-12-29: timmar där laddkurvan inte tillåter mer – prova nästa billigaste
   while (dis[d] + STEP <= need + 1e-9) {
     let best = -1;
     for (let c = 0; c < d; c++) {
+      if (blocked.has(c)) continue;
+      if (maxCh(Math.max(0, before(c))) < MIN_CH && price[c] > pMin + STORE_BAND) continue;
       if (ch[c] + STEP / ETA > P_CH / 1000 + 1e-9) continue;
       if (dis[c] > 0) continue;
       if (price[d] * ETA <= price[c] + WEAR) continue;
@@ -144,6 +158,7 @@ for (const d of byPrice) {
     ch[best] += STEP / ETA; dis[d] += STEP;
     const s = lvl();
     if (Math.max(...s) > CAP_KWH + 1e-9 || Math.min(...s) < -1e-9) { ch[best] -= STEP / ETA; dis[d] -= STEP; break; }
+    if (!tapOk()) { ch[best] -= STEP / ETA; dis[d] -= STEP; blocked.add(best); }
   }
 }
 
@@ -167,7 +182,7 @@ if (STORE && ref !== null) {
     if (dis[c] > 0) continue;
     while (ch[c] + STEP / ETA <= P_CH / 1000 + 1e-9) {
       ch[c] += STEP / ETA; chS[c] += STEP / ETA;
-      if (Math.max(...lvl()) > CAP_KWH + 1e-9) { ch[c] -= STEP / ETA; chS[c] -= STEP / ETA; break; }
+      if (Math.max(...lvl()) > CAP_KWH + 1e-9 || !tapOk()) { ch[c] -= STEP / ETA; chS[c] -= STEP / ETA; break; }
     }
   }
 }
@@ -180,7 +195,8 @@ const c0 = inE > 0.05 ? Math.round(inCost / inE) : null;
 const hh = (h) => String(h).padStart(2, '0') + ':00';
 const hours = [];
 for (let h = 0; h < 24; h++) {
-  if (ch[h] > 0.05) hours.push({ m: 'ladda', w: Math.min(P_CH, Math.ceil((ch[h] * 1000) / 100) * 100) });
+  // 2026-12-29: timmar där planen räknar med laddkurvans tak skickas med full effekt – batteriet tar ändå bara vad det kan
+  if (ch[h] > 0.05) hours.push({ m: 'ladda', w: ch[h] >= maxCh(Math.max(0, before(h))) - 0.05 ? P_CH : Math.min(P_CH, Math.ceil((ch[h] * 1000) / 100) * 100) });
   else if (dis[h] > 0.05) hours.push({ m: 'egen', w: 0 });
   else hours.push({ m: 'vila', w: 0 });
 }
